@@ -1,0 +1,118 @@
+name: iPad baseline (unsigned)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ipad-baseline
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.event.repository.visibility == 'public' &&
+      github.repository_owner == github.actor &&
+      github.repository_owner == github.triggering_actor &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      APP_ID: org.localbuild.orchard.ipadtrial
+      APP_LABEL: Orchard Test
+      VCPKG_DISABLE_METRICS: '1'
+      VCPKG_BINARY_SOURCES: clear
+    steps:
+      - name: Fetch pinned public project
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: Matrixqlc/PvZ-Portable-Apple
+          ref: c62734cb30c4b07698809209994acd7ce4a2cc67
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch matching vcpkg toolchain
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: microsoft/vcpkg
+          ref: f3e10653cc27d62a37a3763cd84b38bca07c6075
+          path: vcpkg
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set independent app identity
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib, plistlib, subprocess
+          baseline = json.loads(pathlib.Path('vcpkg-configuration.json').read_text())['default-registry']['baseline']
+          revision = subprocess.check_output(['git', '-C', '../vcpkg', 'rev-parse', 'HEAD'], text=True).strip()
+          if baseline != revision:
+              raise SystemExit('Unexpected toolchain baseline')
+          cmake = pathlib.Path('CMakeLists.txt')
+          template = pathlib.Path('ios/Info.plist.in')
+          original = 'io.github.wszqkzqk.pvz-portable'
+          build = cmake.read_text()
+          info = template.read_text()
+          if build.count('"' + original + '"') != 2 or info.count('<string>PvZ Portable</string>') != 1:
+              raise SystemExit('Upstream identity fields changed')
+          if os.environ['APP_ID'] in (original, 'io.github.yuhao2006.pvzperf'):
+              raise SystemExit('Existing app identifier')
+          cmake.write_text(build.replace('"' + original + '"', '"' + os.environ['APP_ID'] + '"'))
+          info = info.replace('<string>PvZ Portable</string>', '<string>' + os.environ['APP_LABEL'] + '</string>')
+          plistlib.loads(info.encode())
+          template.write_text(info)
+          PY
+
+      - name: Build without signing
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          cmake --version
+          command -v ninja
+          export VCPKG_ROOT="$GITHUB_WORKSPACE/vcpkg"
+          bash "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+          bash ios/build-ios.sh Release
+
+      - name: Check iPad package
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, os, pathlib, plistlib, shutil, zipfile
+          ipa = pathlib.Path('source/build-ios/pvz-portable-ios.ipa')
+          if not 0 < ipa.stat().st_size <= 32 * 1024 * 1024:
+              raise SystemExit('Unexpected package size')
+          with zipfile.ZipFile(ipa) as z:
+              root = 'Payload/pvz-portable.app/'
+              info = plistlib.loads(z.read(root + 'Info.plist'))
+              if z.testzip() is not None or root + info['CFBundleExecutable'] not in z.namelist():
+                  raise SystemExit('Invalid IPA')
+              if info.get('CFBundleIdentifier') != os.environ['APP_ID'] or info.get('CFBundleDisplayName') != os.environ['APP_LABEL']:
+                  raise SystemExit('Unexpected app identity')
+              if 2 not in info.get('UIDeviceFamily', []) or not info.get('UIFileSharingEnabled'):
+                  raise SystemExit('Missing iPad support or file sharing')
+              if any(n.lower().endswith(('.pak', '.pak64', '.mobileprovision', '.p12', '.dat', '.dat64')) or '/userdata/' in n.lower() for n in z.namelist()):
+                  raise SystemExit('Found unexpected data or signing files')
+          dest = pathlib.Path('result/Orchard-Test-unsigned.ipa')
+          dest.parent.mkdir()
+          shutil.copyfile(ipa, dest)
+          print('Unsigned IPA SHA-256:', hashlib.sha256(dest.read_bytes()).hexdigest())
+          PY
+
+      - name: Keep only the unsigned IPA for one day
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Orchard-Test-unsigned
+          path: result/Orchard-Test-unsigned.ipa
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
