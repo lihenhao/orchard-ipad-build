@@ -1,4 +1,4 @@
-name: iPad baseline (unsigned)
+name: iPad Orchard Test 0.1.1 unsigned build
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ipad-baseline
+  group: ipad-orchard-0-1-1
   cancel-in-progress: false
 
 jobs:
@@ -69,6 +69,156 @@ jobs:
           template.write_text(info)
           PY
 
+      - name: Apply Retina and garden fixes
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def replace_once(path, old, new):
+              source = Path(path)
+              text = source.read_text()
+              if text.count(old) != 1:
+                  raise SystemExit(f'Unexpected upstream source in {path}')
+              source.write_text(text.replace(old, new, 1))
+
+          replace_once(
+              'CMake/ProjectVersion.cmake',
+              'configure_file("${PROJECT_SOURCE_DIR}/CMake/ProjectVersion.h.in" "${PROJECT_BINARY_DIR}/ProjectVersion.h" @ONLY)',
+              'set(PVZP_VERSION "0.1.1")\nset(PVZP_VERSION_PLAIN "0.1.1")\nset(PVZP_BUILD_NUMBER "3")\n\n'
+              'configure_file("${PROJECT_SOURCE_DIR}/CMake/ProjectVersion.h.in" "${PROJECT_BINARY_DIR}/ProjectVersion.h" @ONLY)')
+
+          replace_once(
+              'src/SexyAppFramework/platform/default/Window.cpp',
+              'Uint32 winFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE\n'
+              '\t\t\t| (!mIsWindowed ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);',
+              'Uint32 winFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE\n'
+              '\t\t\t| (!mIsWindowed ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);\n'
+              '#ifdef __IPHONEOS__\n'
+              '\t\twinFlags |= SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_BORDERLESS;\n'
+              '#endif')
+
+          input_path = Path('src/SexyAppFramework/platform/default/Input.cpp')
+          input_text = input_path.read_text()
+          mouse_anchor = '    };\n    syncSceneInput();\n    const auto traceTouch = [this]'
+          helper_lines = [
+              '    };',
+              '    syncSceneInput();',
+              '    const auto scaleMouseToDrawable = [this](int& x, int& y, Uint32 mouseId) {',
+              '        if (mouseId == SDL_TOUCH_MOUSEID || !mWindow) return;',
+              '        int windowWidth = 0, windowHeight = 0, drawableWidth = 0, drawableHeight = 0;',
+              '        SDL_GetWindowSize(static_cast<SDL_Window*>(mWindow), &windowWidth, &windowHeight);',
+              '        SDL_GL_GetDrawableSize(static_cast<SDL_Window*>(mWindow), &drawableWidth, &drawableHeight);',
+              '        if (windowWidth <= 0 || windowHeight <= 0 || drawableWidth <= 0 || drawableHeight <= 0) return;',
+              '        x = static_cast<int>(static_cast<long long>(x) * drawableWidth / windowWidth);',
+              '        y = static_cast<int>(static_cast<long long>(y) * drawableHeight / windowHeight);',
+              '    };',
+              '    const auto traceTouch = [this]']
+          mouse_helper = '\n'.join(helper_lines)
+          if input_text.count(mouse_anchor) != 1:
+              raise SystemExit('Unexpected input event helper location')
+          input_text = input_text.replace(mouse_anchor, mouse_helper, 1)
+
+          tab = chr(9)
+          old = (tab + 'aRect.h = theRect.mHeight * aPresent.mHeight / aLogical.mHeight;\n'
+                 + tab + 'SDL_SetTextInputRect(&aRect);')
+          new = (tab + 'aRect.h = theRect.mHeight * aPresent.mHeight / aLogical.mHeight;\n'
+                 + '          if (mWindow)\n'
+                 + '          {\n'
+                 + '              int windowWidth = 0, windowHeight = 0, drawableWidth = 0, drawableHeight = 0;\n'
+                 + '              SDL_GetWindowSize(static_cast<SDL_Window*>(mWindow), &windowWidth, &windowHeight);\n'
+                 + '              SDL_GL_GetDrawableSize(static_cast<SDL_Window*>(mWindow), &drawableWidth, &drawableHeight);\n'
+                 + '              if (windowWidth > 0 && windowHeight > 0 && drawableWidth > 0 && drawableHeight > 0)\n'
+                 + '              {\n'
+                 + '                  aRect.x = static_cast<int>(static_cast<long long>(aRect.x) * windowWidth / drawableWidth);\n'
+                 + '                  aRect.y = static_cast<int>(static_cast<long long>(aRect.y) * windowHeight / drawableHeight);\n'
+                 + '                  aRect.w = static_cast<int>(static_cast<long long>(aRect.w) * windowWidth / drawableWidth);\n'
+                 + '                  aRect.h = static_cast<int>(static_cast<long long>(aRect.h) * windowHeight / drawableHeight);\n'
+                 + '              }\n'
+                 + '          }\n'
+                 + tab + 'SDL_SetTextInputRect(&aRect);')
+          if input_text.count(old) != 1:
+              raise SystemExit('Unexpected text input rectangle code')
+          input_text = input_text.replace(old, new, 1)
+
+          old = '\n'.join((tab * 7 + 'SDL_GetMouseState(&x, &y);',
+                            tab * 7 + 'mWidgetManager->RemapMouse(x, y);'))
+          new = '\n'.join((tab * 7 + 'SDL_GetMouseState(&x, &y);', '#ifdef __IPHONEOS__',
+                            '                    scaleMouseToDrawable(x, y, 0);', '#endif',
+                            tab * 7 + 'mWidgetManager->RemapMouse(x, y);'))
+          if input_text.count(old) != 1:
+              raise SystemExit('Unexpected mouse enter code')
+          input_text = input_text.replace(old, new, 1)
+
+          for kind, member, expected in [('motion', 'motion', 1), ('button', 'button', 2)]:
+              old = '\n'.join((f'int x = event.{member}.x;',
+                                  tab * 4 + f'int y = event.{member}.y;',
+                                  tab * 4 + 'mWidgetManager->RemapMouse(x, y);'))
+              new = '\n'.join((f'int x = event.{member}.x;',
+                                  tab * 4 + f'int y = event.{member}.y;',
+                                  '#ifdef __IPHONEOS__',
+                                  f'                    scaleMouseToDrawable(x, y, event.{member}.which);',
+                                  '#endif',
+                                  tab * 4 + 'mWidgetManager->RemapMouse(x, y);'))
+              if input_text.count(old) != expected:
+                  raise SystemExit('Unexpected mouse event coordinate code')
+              input_text = input_text.replace(old, new)
+
+          input_path.write_text(input_text)
+
+          replace_once(
+              'src/SexyAppFramework/platform/default/Input.cpp',
+              '        int logicalWidth = 0, logicalHeight = 0;\n'
+              '        if (mWindow) SDL_GetWindowSize(static_cast<SDL_Window*>(mWindow), &logicalWidth, &logicalHeight);',
+              '        int logicalWidth = 0, logicalHeight = 0, drawableWidth = 0, drawableHeight = 0;\n'
+              '        if (mWindow) {\n'
+              '            SDL_GetWindowSize(static_cast<SDL_Window*>(mWindow), &logicalWidth, &logicalHeight);\n'
+              '            SDL_GL_GetDrawableSize(static_cast<SDL_Window*>(mWindow), &drawableWidth, &drawableHeight);\n'
+              '        }')
+          replace_once(
+              'src/SexyAppFramework/platform/default/Input.cpp',
+              'logical_size=({}, {}) source=({}, {}, {}, {})",',
+              'logical_size=({}, {}) drawable_size=({}, {}) source=({}, {}, {}, {})",')
+          replace_once(
+              'src/SexyAppFramework/platform/default/Input.cpp',
+              '            x, y, mappedX, mappedY, logicalWidth, logicalHeight, source.mX, source.mY, source.mWidth, source.mHeight);',
+              '            x, y, mappedX, mappedY, logicalWidth, logicalHeight, drawableWidth, drawableHeight,\n'
+              '            source.mX, source.mY, source.mWidth, source.mHeight);')
+
+          board_path = Path('src/Lawn/Board.cpp')
+          board = board_path.read_text()
+          board = board.replace(
+              'constexpr const int FLAG_RAISE_TIME = 100;\n',
+              'constexpr const int FLAG_RAISE_TIME = 100;\n'
+              'constexpr const int ZEN_MAIN_MENU_X = 636;\n'
+              'constexpr const int ZEN_MAIN_MENU_Y = 0;\n'
+              'constexpr const int ZEN_STORE_BUTTON_X = 678;\n'
+              'constexpr const int ZEN_STORE_BUTTON_Y = 58;\n', 1)
+          if board.count('constexpr const int ZEN_MAIN_MENU_X = 636;') != 1:
+              raise SystemExit('Unexpected board constants location')
+          for old, new, expected in [
+              ('mMenuButton->Resize(628, -10, 163, 46);', 'mMenuButton->Resize(ZEN_MAIN_MENU_X, ZEN_MAIN_MENU_Y, 163, 46);', 2),
+              ('mStoreButton->Resize(678, 33, IMAGE_ZENSHOPBUTTON->mWidth, 40);', 'mStoreButton->Resize(ZEN_STORE_BUTTON_X, ZEN_STORE_BUTTON_Y, IMAGE_ZENSHOPBUTTON->mWidth, 40);', 1),
+              ('mMenuButton->mY = PvzpAnimateCurve(50, 0, mChallenge->mChallengeStateCounter, -10, -50, PvzpCurves::CURVE_EASE_IN_OUT);', 'mMenuButton->mY = PvzpAnimateCurve(50, 0, mChallenge->mChallengeStateCounter, ZEN_MAIN_MENU_Y, ZEN_MAIN_MENU_Y - 40, PvzpCurves::CURVE_EASE_IN_OUT);', 1),
+              ('mStoreButton->mX = PvzpAnimateCurve(50, 0, mChallenge->mChallengeStateCounter, 678, 800, PvzpCurves::CURVE_EASE_IN_OUT);', 'mStoreButton->mX = PvzpAnimateCurve(50, 0, mChallenge->mChallengeStateCounter, ZEN_STORE_BUTTON_X, 800, PvzpCurves::CURVE_EASE_IN_OUT);', 1),
+              ('mMenuButton->mY = -10;\n\t\t\tmStoreButton->mX = 678;', 'mMenuButton->mY = ZEN_MAIN_MENU_Y;\n\t\t\tmStoreButton->mX = ZEN_STORE_BUTTON_X;', 1)]:
+              if board.count(old) != expected:
+                  raise SystemExit('Unexpected Zen Garden button layout')
+              board = board.replace(old, new, 1)
+          board_path.write_text(board)
+
+          scene_path = Path('ios/configure-scene-support.py')
+          scene = scene_path.read_text()
+          if scene.count("data['UIViewControllerBasedStatusBarAppearance'] = True") != 1:
+              raise SystemExit('Unexpected scene status bar setup')
+          scene_path.write_text(scene.replace(
+              "data['UIViewControllerBasedStatusBarAppearance'] = True",
+              "data['UIViewControllerBasedStatusBarAppearance'] = False", 1))
+          print('Applied Retina backing, point-to-pixel input mapping, hidden status bar, and Zen Garden button spacing.')
+          PY
+
       - name: Build without signing
         working-directory: source
         shell: bash
@@ -98,11 +248,15 @@ jobs:
                   raise SystemExit('Invalid IPA')
               if info.get('CFBundleIdentifier') != os.environ['APP_ID'] or info.get('CFBundleDisplayName') != os.environ['APP_LABEL']:
                   raise SystemExit('Unexpected app identity')
+              if info.get('CFBundleShortVersionString') != '0.1.1' or info.get('CFBundleVersion') != '3':
+                  raise SystemExit('Unexpected app version')
+              if info.get('UIStatusBarHidden') is not True or info.get('UIViewControllerBasedStatusBarAppearance') is not False or info.get('UIRequiresFullScreen') is not True:
+                  raise SystemExit('Unexpected fullscreen status bar settings')
               if 2 not in info.get('UIDeviceFamily', []) or not info.get('UIFileSharingEnabled'):
                   raise SystemExit('Missing iPad support or file sharing')
               if any(n.lower().endswith(('.pak', '.pak64', '.mobileprovision', '.p12', '.dat', '.dat64')) or '/userdata/' in n.lower() for n in z.namelist()):
                   raise SystemExit('Found unexpected data or signing files')
-          dest = pathlib.Path('result/Orchard-Test-unsigned.ipa')
+          dest = pathlib.Path('result/Orchard-Test-0.1.1-unsigned.ipa')
           dest.parent.mkdir()
           shutil.copyfile(ipa, dest)
           print('Unsigned IPA SHA-256:', hashlib.sha256(dest.read_bytes()).hexdigest())
@@ -111,8 +265,8 @@ jobs:
       - name: Keep only the unsigned IPA for one day
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Orchard-Test-unsigned
-          path: result/Orchard-Test-unsigned.ipa
+          name: Orchard-Test-0.1.1-unsigned
+          path: result/Orchard-Test-0.1.1-unsigned.ipa
           retention-days: 1
           compression-level: 0
           if-no-files-found: error
