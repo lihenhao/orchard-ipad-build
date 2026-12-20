@@ -1,0 +1,833 @@
+diff --git a/ios/vcpkg-ports/sdl2/portfile.cmake b/ios/vcpkg-ports/sdl2/portfile.cmake
+index b835e11..ec64c58 100644
+--- a/ios/vcpkg-ports/sdl2/portfile.cmake
++++ b/ios/vcpkg-ports/sdl2/portfile.cmake
+@@ -9,6 +9,7 @@ vcpkg_from_github(
+         alsa-dep-fix.patch
+         cxx-linkage-pkgconfig.diff
+         pvz-uikit-scenes.patch
++        pvz-uikit-touch-cancel.patch
+ )
+ 
+ string(COMPARE EQUAL "${VCPKG_LIBRARY_LINKAGE}" "static" SDL_STATIC)
+diff --git a/ios/vcpkg-ports/sdl2/pvz-uikit-touch-cancel.patch b/ios/vcpkg-ports/sdl2/pvz-uikit-touch-cancel.patch
+new file mode 100644
+index 0000000..80fe545
+--- /dev/null
++++ b/ios/vcpkg-ports/sdl2/pvz-uikit-touch-cancel.patch
+@@ -0,0 +1,20 @@
++--- a/src/video/uikit/SDL_uikitview.m
+++++ b/src/video/uikit/SDL_uikitview.m
++@@ -339,4 +339,16 @@
++ - (void)touchesCancelled:(NSSet *)touches withEvent:(UIEvent *)event
++ {
++-    [self touchesEnded:touches withEvent:event];
+++    for (UITouch *touch in touches) {
+++        SDL_TouchDeviceType touchType = [self touchTypeForTouch:touch];
+++        SDL_TouchID touchId = [self touchIdForType:touchType];
+++        SDL_Event cancelEvent;
+++        SDL_zero(cancelEvent);
+++        cancelEvent.type = SDL_USEREVENT;
+++        cancelEvent.user.type = SDL_USEREVENT;
+++        cancelEvent.user.code = 0x50565A01;
+++        cancelEvent.user.data1 = (void *)(intptr_t)touchId;
+++        cancelEvent.user.data2 = (void *)(intptr_t)((size_t)touch);
+++        SDL_PushEvent(&cancelEvent);
+++        [self touchesEnded:[NSSet setWithObject:touch] withEvent:event];
+++    }
++ }
+diff --git a/src/Lawn/Board.cpp b/src/Lawn/Board.cpp
+index 582eab5..fbb53cd 100644
+--- a/src/Lawn/Board.cpp
++++ b/src/Lawn/Board.cpp
+@@ -69,6 +69,18 @@ constexpr const int FOG_BLOW_RETURN_TIME = 2000;
+ constexpr const int FLAG_RAISE_TIME = 100;
+ 
+ bool gShownMoreSunTutorial = false;
++#if defined(__IPHONEOS__)
++struct IOSSeedDragState
++{
++	Board* mBoard = nullptr;
++	int mStartX = 0;
++	int mStartY = 0;
++	uint64_t mCancelEpoch = 0;
++	bool mArmed = false;
++	bool mMoved = false;
++};
++static IOSSeedDragState gIOSSeedDragState;
++#endif
+ 
+ Board::Board(LawnApp* theApp)
+ {
+@@ -236,7 +248,13 @@ Board::Board(LawnApp* theApp)
+ 	}
+ }
+ 
+-Board::~Board() = default;
++Board::~Board()
++{
++#if defined(__IPHONEOS__)
++	if (gIOSSeedDragState.mBoard == this)
++		gIOSSeedDragState = IOSSeedDragState{};
++#endif
++}
+ 
+ void BoardInitForPlayer()
+ {
+@@ -3016,6 +3034,14 @@ void Board::MouseDrag(int x, int y)
+ {
+ 	Widget::MouseDrag(x, y);
+ 	mChallenge->MouseMove(x, y);
++#if defined(__IPHONEOS__)
++	if (gIOSSeedDragState.mBoard == this && gIOSSeedDragState.mArmed && !gIOSSeedDragState.mMoved)
++	{
++		const int aDeltaX = x - gIOSSeedDragState.mStartX;
++		const int aDeltaY = y - gIOSSeedDragState.mStartY;
++		gIOSSeedDragState.mMoved = aDeltaX * aDeltaX + aDeltaY * aDeltaY >= 16 * 16;
++	}
++#endif
+ }
+ 
+ Zombie* Board::ZombieHitTest(int theMouseX, int theMouseY)
+@@ -4368,6 +4394,13 @@ void Board::PickUpTool(GameObjectType theObjectType)
+ 
+ void Board::MouseDown(int x, int y, int theClickCount)
+ {
++#if defined(__IPHONEOS__)
++	gIOSSeedDragState = IOSSeedDragState{};
++	gIOSSeedDragState.mBoard = this;
++	gIOSSeedDragState.mCancelEpoch = mApp->mWidgetManager->mPointerCancelEpoch;
++	if (!mApp->mWidgetManager->mIsTouchEvent)
++		gIOSSeedDragState.mBoard = nullptr;
++#endif
+ 	UpdateMousePosition();
+ 	Widget::MouseDown(x, y, theClickCount);
+ 	mIgnoreMouseUp = !CanInteractWithBoardButtons();
+@@ -4461,11 +4494,31 @@ void Board::MouseDown(int x, int y, int theClickCount)
+ 		switch (aHitResult.mObjectType)
+ 		{
+ 		case GameObjectType::OBJECT_TYPE_SEEDPACKET:
++		{
++			SeedPacket* aPacket = static_cast<SeedPacket*>(aHitResult.mObject);
+ 			if (!mPaused)
+ 			{
+-				((SeedPacket*)aHitResult.mObject)->MouseDown(x, y, theClickCount);
++				const bool aCanPickUp = aPacket->CanPickUp();
++				aPacket->MouseDown(x, y, theClickCount);
++#if defined(__IPHONEOS__)
++				if (aCanPickUp && mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_BEGHOULED &&
++					mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_BEGHOULED_TWIST &&
++					mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_ZOMBIQUARIUM &&
++					mApp->mWidgetManager->mIsTouchEvent &&
++					mCursorObject->mSeedBankIndex == aPacket->mIndex &&
++					mCursorObject->mType == aPacket->mPacketType &&
++					mCursorObject->mImitaterType == aPacket->mImitaterType)
++				{
++					gIOSSeedDragState.mArmed = true;
++					gIOSSeedDragState.mMoved = false;
++					gIOSSeedDragState.mStartX = x;
++					gIOSSeedDragState.mStartY = y;
++					gIOSSeedDragState.mCancelEpoch = mApp->mWidgetManager->mPointerCancelEpoch;
++				}
++#endif
+ 			}
+ 			break;
++		}
+ 		case GameObjectType::OBJECT_TYPE_NEXT_GARDEN:
+ 			if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN)
+ 			{
+@@ -4587,6 +4640,22 @@ bool Board::CanInteractWithBoardButtons()
+ void Board::MouseUp(int x, int y, int theClickCount)
+ {
+ 	Widget::MouseUp(x, y, theClickCount);
++#if defined(__IPHONEOS__)
++	const bool aCommitSeedDrag = gIOSSeedDragState.mBoard == this && gIOSSeedDragState.mArmed && gIOSSeedDragState.mMoved &&
++		mApp->mWidgetManager->mIsUserMouseUp &&
++		mApp->mWidgetManager->mPointerCancelEpoch == gIOSSeedDragState.mCancelEpoch &&
++		mApp->mWidgetManager->mHasFocus && !mPaused && mApp->mGameScene == GameScenes::SCENE_PLAYING && IsPlantInCursor();
++	gIOSSeedDragState.mArmed = false;
++	gIOSSeedDragState.mMoved = false;
++		if (aCommitSeedDrag && x >= LAWN_XMIN && x < BOARD_WIDTH && y >= LAWN_YMIN && y < BOARD_HEIGHT)
++		{
++			MouseDownWithPlant(x, y, theClickCount);
++			UpdateCursor();
++			return;
++		}
++
++#endif
++
+ 	if (mIgnoreMouseUp)
+ 	{
+ 		mIgnoreMouseUp = false;
+@@ -4655,6 +4724,10 @@ void Board::Pause(bool thePause)
+ {
+ 	if (mPaused == thePause)
+ 		return;
++#if defined(__IPHONEOS__)
++	if (thePause && gIOSSeedDragState.mBoard == this)
++		gIOSSeedDragState = IOSSeedDragState{};
++#endif
+ 
+ 	mPaused = thePause;
+ 	if (thePause && mApp->mPlayerInfo->mCoins > 0)
+@@ -7454,6 +7527,34 @@ void Board::DrawUITop(Graphics* g)
+ 		mAdvice->Draw(g);
+ 	}
+ 
++#if defined(__IPHONEOS__)
++	if (mApp->mDragGridHints && IsPlantInCursor() && gIOSSeedDragState.mBoard == this &&
++		gIOSSeedDragState.mArmed && gIOSSeedDragState.mMoved &&
++		mApp->mWidgetManager->mPointerCancelEpoch == gIOSSeedDragState.mCancelEpoch &&
++		mApp->mWidgetManager->mActualDownButtons != 0 && !mPaused &&
++		mApp->mGameScene == GameScenes::SCENE_PLAYING)
++	{
++		const SeedType aSeedType = GetSeedTypeInCursor();
++		const int aMouseX = mApp->mWidgetManager->mLastMouseX - mX;
++		const int aMouseY = mApp->mWidgetManager->mLastMouseY - mY;
++		const bool aMouseOnLawn = aMouseX >= LAWN_XMIN && aMouseX < BOARD_WIDTH &&
++			aMouseY >= LAWN_YMIN && aMouseY < BOARD_HEIGHT;
++		const int aGridX = PlantingPixelToGridX(aMouseX, aMouseY, aSeedType);
++		const int aGridY = PlantingPixelToGridY(aMouseX, aMouseY, aSeedType);
++		if (aMouseOnLawn && aGridX >= 0 && aGridX < MAX_GRID_SIZE_X && aGridY >= 0 && aGridY < MAX_GRID_SIZE_Y &&
++			CanPlantAt(aGridX, aGridY, aSeedType) == PlantingReason::PLANTING_OK)
++		{
++			const int aCellX = GridToPixelX(aGridX, aGridY);
++			const int aCellY = GridToPixelY(aGridX, aGridY);
++			g->SetColor(Color(244, 250, 255, 74));
++			g->FillRect(aCellX, LAWN_YMIN, 5, BOARD_HEIGHT - LAWN_YMIN);
++			g->FillRect(LAWN_XMIN, aCellY + 5, BOARD_WIDTH - LAWN_XMIN, 5);
++			g->SetColor(Color(230, 244, 255, 125));
++			g->DrawRect(aCellX + 3, aCellY + 3, 74, 79);
++		}
++	}
++#endif
++
+ 	if (mTimeStopCounter == 0 && mCursorObject->BeginDraw(g))
+ 	{
+ 		mCursorObject->Draw(g);
+diff --git a/src/Lawn/Plant.cpp b/src/Lawn/Plant.cpp
+index 3f36688..10a1666 100644
+--- a/src/Lawn/Plant.cpp
++++ b/src/Lawn/Plant.cpp
+@@ -796,7 +796,11 @@ bool Plant::FindTargetAndFire(int theRow, PlantWeapon thePlantWeapon)
+ 		case SeedType::SEED_WINTERMELON:    mShootingCounter = 36;  break;
+ 		case SeedType::SEED_KERNELPULT:
+ 		{
+-			if (Sexy::Rand(4) == 0)
++			bool aThrowButter = Sexy::Rand(4) == 0;
++#if defined(__IPHONEOS__)
++			aThrowButter = aThrowButter || mApp->mKernelPultAlwaysButter;
++#endif
++			if (aThrowButter)
+ 			{
+ 				aBodyReanim = mApp->ReanimationGet(mBodyReanimID);
+ 				aBodyReanim->AssignRenderGroupToPrefix("Cornpult_butter", RENDER_GROUP_NORMAL);
+@@ -807,6 +811,7 @@ bool Plant::FindTargetAndFire(int theRow, PlantWeapon thePlantWeapon)
+ 			mShootingCounter = 30;
+ 			break;
+ 		}
++
+ 		case SeedType::SEED_CACTUS:         mShootingCounter = 35;  break;
+ 		default:                            mShootingCounter = 29;  break;
+ 		}
+@@ -3702,7 +3707,12 @@ void Plant::DrawMagnetItems(Graphics* g)
+ 			int aCelRow = 0, aCelCol = 0;
+ 			Image* aImage = nullptr;
+ 			float aScale = 0.8f;
+-
++#if defined(__IPHONEOS__)
++			if (mSeedType == SeedType::SEED_MAGNETSHROOM && mState == PlantState::STATE_MAGNETSHROOM_CHARGING && mApp->mShowMagnetRecover)
++			{
++				aScale *= std::clamp(static_cast<float>(mStateCountdown) / 1500.0f, 0.0f, 1.0f);
++			}
++#endif
+ 			if (aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_PAIL_1)
+ 			{
+ 				aImage = IMAGE_REANIM_ZOMBIE_BUCKET1;
+@@ -3794,7 +3804,14 @@ void Plant::DrawMagnetItems(Graphics* g)
+ 			}
+ 			else
+ 			{
+-				PvzpDrawImageCelScaledF(g, aImage, aMagnetItem->mPosX - mX + aOffsetX, aMagnetItem->mPosY - mY + aOffsetY, aCelCol, aCelRow, aScale, aScale);
++				const float aWidth = static_cast<float>(aImage->GetCelWidth()) * aScale;
++				const float aHeight = static_cast<float>(aImage->GetCelHeight()) * aScale;
++				const float aOriginalScale = (aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_SILVER_COIN ||
++					aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_GOLD_COIN ||
++					aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_DIAMOND) ? 1.0f : 0.8f;
++				const float aCenterX = aMagnetItem->mPosX - mX + aOffsetX + aImage->GetCelWidth() * aOriginalScale * 0.5f;
++				const float aCenterY = aMagnetItem->mPosY - mY + aOffsetY + aImage->GetCelHeight() * aOriginalScale * 0.5f;
++				PvzpDrawImageCelScaledF(g, aImage, aCenterX - aWidth * 0.5f, aCenterY - aHeight * 0.5f, aCelCol, aCelRow, aScale, aScale);
+ 			}
+ 		}
+ 	}
+@@ -4094,6 +4111,39 @@ void Plant::Draw(Graphics* g)
+ 			DrawMagnetItems(g);
+ 		}
+ 	}
++
++#if defined(__IPHONEOS__)
++	if (mSeedType == SeedType::SEED_CHOMPER &&
++		(mState == PlantState::STATE_CHOMPER_DIGESTING || mState == PlantState::STATE_CHOMPER_SWALLOWING) &&
++		mApp->mShowChomperDigest && !mDead && !mSquished &&
++		mOnBungeeState == PlantOnBungeeState::NOT_ON_BUNGEE && IsOnBoard() && IsInPlay())
++	{
++		const float aCenterX = aOffsetX + 61.0f;
++		const float aCenterY = aOffsetY + 24.0f;
++		constexpr float aRadius = 9.0f;
++		const float aProgress = mState == PlantState::STATE_CHOMPER_SWALLOWING ? 0.12f :
++			std::clamp(static_cast<float>(mStateCountdown) / 4000.0f, 0.12f, 1.0f);
++		constexpr float aHalfPi = 1.57079632679f;
++		constexpr float aTwoPi = 6.28318530718f;
++		const int aSegments = std::max(1, static_cast<int>(24.0f * aProgress));
++		g->SetColor(Color(47, 37, 58, 160));
++		for (int i = 0; i < 24; i++)
++		{
++			const float aStart = -aHalfPi + aTwoPi * i / 24.0f;
++			const float aEnd = -aHalfPi + aTwoPi * (i + 1) / 24.0f;
++			g->DrawLineAA(FloatRoundToInt(aCenterX + std::cos(aStart) * aRadius), FloatRoundToInt(aCenterY + std::sin(aStart) * aRadius),
++				FloatRoundToInt(aCenterX + std::cos(aEnd) * aRadius), FloatRoundToInt(aCenterY + std::sin(aEnd) * aRadius));
++		}
++		g->SetColor(Color(208, 169, 224, 235));
++		for (int i = 0; i < aSegments; i++)
++		{
++			const float aStart = -aHalfPi + aTwoPi * aProgress * i / aSegments;
++			const float aEnd = -aHalfPi + aTwoPi * aProgress * (i + 1) / aSegments;
++			g->DrawLineAA(FloatRoundToInt(aCenterX + std::cos(aStart) * aRadius), FloatRoundToInt(aCenterY + std::sin(aStart) * aRadius),
++				FloatRoundToInt(aCenterX + std::cos(aEnd) * aRadius), FloatRoundToInt(aCenterY + std::sin(aEnd) * aRadius));
++		}
++	}
++#endif
+ }
+ 
+ void Plant::DrawSeedType(Graphics* g, SeedType theSeedType, SeedType theImitaterType, DrawVariation theDrawVariation, float thePosX, float thePosY)
+diff --git a/src/Lawn/SeedPacket.cpp b/src/Lawn/SeedPacket.cpp
+index 4513ff1..bfabe72 100644
+--- a/src/Lawn/SeedPacket.cpp
++++ b/src/Lawn/SeedPacket.cpp
+@@ -681,6 +681,23 @@ void SeedPacket::Draw(Graphics* g)
+ 
+ 		DrawSeedPacket(g, mOffsetX, 0.0f, mPacketType, mImitaterType, aPercentDark, aGrayness, aDrawCost, true);
+ 	}
++#if defined(__IPHONEOS__)
++	if (mBoard->IsPlantInCursor() && mBoard->mCursorObject->mSeedBankIndex == mIndex)
++	{
++		Graphics aSelectionG(*g);
++		aSelectionG.SetColor(Color(62, 145, 255, 245));
++		constexpr int aCorner = 7;
++		constexpr int aInset = 2;
++		aSelectionG.FillRect(aInset, aInset, aCorner, 2);
++		aSelectionG.FillRect(aInset, aInset, 2, aCorner);
++		aSelectionG.FillRect(mWidth - aInset - aCorner, aInset, aCorner, 2);
++		aSelectionG.FillRect(mWidth - aInset - 2, aInset, 2, aCorner);
++		aSelectionG.FillRect(aInset, mHeight - aInset - 2, aCorner, 2);
++		aSelectionG.FillRect(aInset, mHeight - aInset - aCorner, 2, aCorner);
++		aSelectionG.FillRect(mWidth - aInset - aCorner, mHeight - aInset - 2, aCorner, 2);
++		aSelectionG.FillRect(mWidth - aInset - 2, mHeight - aInset - aCorner, 2, aCorner);
++	}
++#endif
+ }
+ 
+ bool SeedPacket::CanPickUp()
+diff --git a/src/Lawn/Widget/NewOptionsDialog.cpp b/src/Lawn/Widget/NewOptionsDialog.cpp
+index d05d22b..20a6795 100644
+--- a/src/Lawn/Widget/NewOptionsDialog.cpp
++++ b/src/Lawn/Widget/NewOptionsDialog.cpp
+@@ -130,6 +130,18 @@ NewOptionsDialog::NewOptionsDialog(LawnApp* theApp, bool theFromGameSelector) :
+ 	mGameSpeedButton->mHasAlpha = true;
+ 	mGameSpeedButton->mHasTransparencies = true;
+ #endif
++#if defined(__IPHONEOS__)
++	mShowChomperDigestCheckbox = MakeNewCheckbox(NewOptionsDialog_ShowChomperDigest, this, theApp->mShowChomperDigest);
++	mShowMagnetRecoverCheckbox = MakeNewCheckbox(NewOptionsDialog_ShowMagnetRecover, this, theApp->mShowMagnetRecover);
++	mKernelPultAlwaysButterCheckbox = MakeNewCheckbox(NewOptionsDialog_KernelPultAlwaysButter, this, theApp->mKernelPultAlwaysButter);
++	mDragGridHintsCheckbox = MakeNewCheckbox(NewOptionsDialog_DragGridHints, this, theApp->mDragGridHints);
++		mShowChomperDigestCheckbox->mMouseInsets = Insets(-120, 0, 0, 0);
++		mShowMagnetRecoverCheckbox->mMouseInsets = Insets(-120, 0, 0, 0);
++		mKernelPultAlwaysButterCheckbox->mMouseInsets = Insets(-120, 0, 0, 0);
++		mDragGridHintsCheckbox->mMouseInsets = Insets(-120, 0, 0, 0);
++#endif
++
++
+ 
+ 	if (mFromGameSelector)
+ 	{
+@@ -197,6 +209,12 @@ void NewOptionsDialog::AddedToManager(Sexy::WidgetManager* theWidgetManager)
+ 		AddWidget(mShowHealthCheckbox.get());
+ 	if (mGameSpeedButton)
+ 		AddWidget(mGameSpeedButton.get());
++#if defined(__IPHONEOS__)
++	AddWidget(mShowChomperDigestCheckbox.get());
++	AddWidget(mShowMagnetRecoverCheckbox.get());
++	AddWidget(mKernelPultAlwaysButterCheckbox.get());
++	AddWidget(mDragGridHintsCheckbox.get());
++#endif
+ }
+ 
+ void NewOptionsDialog::RemovedFromManager(Sexy::WidgetManager* theWidgetManager)
+@@ -218,6 +236,12 @@ void NewOptionsDialog::RemovedFromManager(Sexy::WidgetManager* theWidgetManager)
+ 		RemoveWidget(mShowHealthCheckbox.get());
+ 	if (mGameSpeedButton)
+ 		RemoveWidget(mGameSpeedButton.get());
++#if defined(__IPHONEOS__)
++	RemoveWidget(mShowChomperDigestCheckbox.get());
++	RemoveWidget(mShowMagnetRecoverCheckbox.get());
++	RemoveWidget(mKernelPultAlwaysButterCheckbox.get());
++	RemoveWidget(mDragGridHintsCheckbox.get());
++#endif
+ }
+ 
+ void NewOptionsDialog::Resize(int theX, int theY, int theWidth, int theHeight)
+@@ -267,6 +291,11 @@ void NewOptionsDialog::Resize(int theX, int theY, int theWidth, int theHeight)
+ 		mGameSpeedButton->Resize(251, 210 + (mFromGameSelector ? 20 : 0), 83, 30);
+ 		mShowHealthCheckbox->Resize(283, 247 + (mFromGameSelector ? 15 : 0), 42, 39);
+ 		mAutoCollectMoneyCheckbox->Resize(283, 287 + (mFromGameSelector ? 15 : 0), 42, 39);
++		const int aLeftOffset = mFromGameSelector ? 15 : 0;
++		mShowChomperDigestCheckbox->Resize(124, 170 + aLeftOffset, 42, 39);
++		mShowMagnetRecoverCheckbox->Resize(124, 209 + aLeftOffset, 42, 39);
++		mKernelPultAlwaysButterCheckbox->Resize(124, 248 + aLeftOffset, 42, 39);
++		mDragGridHintsCheckbox->Resize(124, 287 + aLeftOffset, 42, 39);
+ 		constexpr int aExtraRowsHeight = 82;
+ 		mAlmanacButton->mY += aExtraRowsHeight;
+ 		mRestartButton->mY += aExtraRowsHeight;
+@@ -339,9 +368,16 @@ void NewOptionsDialog::Draw(Sexy::Graphics* g)
+ 	PvzpDrawString(g, mApp->GetString("OPTIONS_GAME_SPEED", aChinese ? "游戏速度" : "Game speed"), std::min(aCheckboxLabelsX, 240), 229 + aFullScreenOffset, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
+ 	const int aHealthBaseline = 274 + (mFromGameSelector ? 15 : 0);
+ 	// The original Chinese bitmap font contains no glyph for 血.
+-	PvzpDrawString(g, mApp->GetString("OPTIONS_SHOW_HEALTH", aChinese ? "显示生命" : "Show health"), aCheckboxLabelsX, aHealthBaseline, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
+-	PvzpDrawString(g, mApp->GetString("OPTIONS_AUTO_COLLECT_MONEY", aChinese ? "自动收集金币" : "Collect coins"), aCheckboxLabelsX, aHealthBaseline + 40, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
+-#else
++		PvzpDrawString(g, mApp->GetString("OPTIONS_SHOW_HEALTH", aChinese ? "显示生命" : "Show health"), aCheckboxLabelsX, aHealthBaseline, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
++		PvzpDrawString(g, mApp->GetString("OPTIONS_AUTO_COLLECT_MONEY", aChinese ? "自动收集金币" : "Collect coins"), aCheckboxLabelsX, aHealthBaseline + 40, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
++		const int aLeftLabelsX = 115;
++		PvzpDrawString(g, mApp->GetString("OPTIONS_CHOMPER_DIGEST", aChinese ? "大嘴花消化" : "Digest"), aLeftLabelsX, mShowChomperDigestCheckbox->mY + 27, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
++		PvzpDrawString(g, mApp->GetString("OPTIONS_MAGNET_RECOVER", aChinese ? "磁力菇恢复" : "Magnet"), aLeftLabelsX, mShowMagnetRecoverCheckbox->mY + 27, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
++		PvzpDrawString(g, mApp->GetString("OPTIONS_KERNELPULT_BUTTER", aChinese ? "只扔黄油" : "Butter only"), aLeftLabelsX, mKernelPultAlwaysButterCheckbox->mY + 27, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
++		PvzpDrawString(g, mApp->GetString("OPTIONS_DRAG_GUIDE", aChinese ? "拖动提示" : "Drag guide"), aLeftLabelsX, mDragGridHintsCheckbox->mY + 27, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
++
++
++	#else
+ 	PvzpDrawString(g, mApp->GetString("OPTIONS_3D_ACCELERATION", "3D Acceleration"), aCheckboxLabelsX, 197 + a3DAccelOffset, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
+ 	PvzpDrawString(g, mApp->GetString("OPTIONS_FULL_SCREEN", "Full Screen"), aCheckboxLabelsX, 229 + aFullScreenOffset, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
+ #endif
+@@ -383,7 +419,28 @@ void NewOptionsDialog::CheckboxChecked(int theId, bool checked)
+ 	case NewOptionsDialog_ShowHealth:
+ 		mApp->SetShowHealth(checked);
+ 		break;
++#if defined(__IPHONEOS__)
++	case NewOptionsDialog_ShowChomperDigest:
++		mApp->SetShowChomperDigest(checked);
++		break;
++	case NewOptionsDialog_ShowMagnetRecover:
++		mApp->SetShowMagnetRecover(checked);
++		break;
++	case NewOptionsDialog_KernelPultAlwaysButter:
++		mApp->SetKernelPultAlwaysButter(checked);
++		break;
++	case NewOptionsDialog_DragGridHints:
++		mApp->SetDragGridHints(checked);
++		break;
++#endif
+ 
++#if defined(__IPHONEOS__)
++	case NewOptionsDialog::NewOptionsDialog_Fullscreen:
++		mFullscreenCheckbox->SetChecked(true, false);
++		break;
++	case NewOptionsDialog::NewOptionsDialog_HardwareAcceleration:
++		break;
++#else
+ 	case NewOptionsDialog::NewOptionsDialog_Fullscreen:
+ 		if (!checked && mApp->mForceFullscreen)
+ 		{
+@@ -398,11 +455,9 @@ void NewOptionsDialog::CheckboxChecked(int theId, bool checked)
+ 				"[DIALOG_BUTTON_OK]",
+ 				Dialog::BUTTONS_FOOTER
+ 			);
+-
+ 			mFullscreenCheckbox->SetChecked(true, false);
+ 		}
+ 		break;
+-
+ 	case NewOptionsDialog::NewOptionsDialog_HardwareAcceleration:
+ 		if (checked)
+ 		{
+@@ -437,6 +492,7 @@ void NewOptionsDialog::CheckboxChecked(int theId, bool checked)
+ 			}
+ 		}
+ 		break;
++#endif
+ 	}
+ }
+ 
+diff --git a/src/Lawn/Widget/NewOptionsDialog.h b/src/Lawn/Widget/NewOptionsDialog.h
+index a700d8a..fe5a371 100644
+--- a/src/Lawn/Widget/NewOptionsDialog.h
++++ b/src/Lawn/Widget/NewOptionsDialog.h
+@@ -53,6 +53,10 @@ protected:
+ 		NewOptionsDialog_GameSpeed,
+ 		NewOptionsDialog_AutoCollectMoney,
+ 		NewOptionsDialog_ShowHealth,
++		NewOptionsDialog_ShowChomperDigest,
++		NewOptionsDialog_ShowMagnetRecover,
++		NewOptionsDialog_KernelPultAlwaysButter,
++		NewOptionsDialog_DragGridHints,
+ 	};
+ 
+ public:
+@@ -64,7 +68,11 @@ public:
+ 	std::unique_ptr<Sexy::Checkbox>      mAutoCollectSunCheckbox;
+ 	std::unique_ptr<Sexy::Checkbox>      mAutoCollectMoneyCheckbox;
+ 	std::unique_ptr<Sexy::Checkbox>      mShowHealthCheckbox;
+-	std::unique_ptr<LawnStoneButton>    mGameSpeedButton;
++	std::unique_ptr<Sexy::Checkbox>      mShowChomperDigestCheckbox;
++	std::unique_ptr<Sexy::Checkbox>      mShowMagnetRecoverCheckbox;
++	std::unique_ptr<Sexy::Checkbox>      mKernelPultAlwaysButterCheckbox;
++	std::unique_ptr<Sexy::Checkbox>      mDragGridHintsCheckbox;
++	std::unique_ptr<LawnStoneButton>     mGameSpeedButton;
+ 	std::unique_ptr<LawnStoneButton>	mAlmanacButton;
+ 	std::unique_ptr<LawnStoneButton>	mBackToMainButton;
+ 	std::unique_ptr<LawnStoneButton>	mRestartButton;
+diff --git a/src/LawnApp.cpp b/src/LawnApp.cpp
+index 7f2563d..4a70882 100644
+--- a/src/LawnApp.cpp
++++ b/src/LawnApp.cpp
+@@ -322,12 +322,19 @@ void LawnApp::WriteToRegistry()
+ 	RegistryWriteBoolean("AutoCollectMoney", mAutoCollectMoney);
+ 	RegistryWriteBoolean("ShowHealth", mShowHealth);
+ 	RegistryWriteInteger("GameSpeedHalfUnits", mGameSpeedHalfUnits);
++#if defined(__IPHONEOS__)
++	RegistryWriteBoolean("ShowChomperDigest", mShowChomperDigest);
++	RegistryWriteBoolean("ShowMagnetRecover", mShowMagnetRecover);
++	RegistryWriteBoolean("KernelPultAlwaysButter", mKernelPultAlwaysButter);
++	RegistryWriteBoolean("DragGridHints", mDragGridHints);
++#endif
+ 	if (mPlayerInfo)
+ 	{
+ 		RegistryWriteString("CurUser", mPlayerInfo->mName);
+ 		mPlayerInfo->SaveDetails();
+ 	}
+ 
++
+ 	SexyAppBase::WriteToRegistry();
+ }
+ 
+@@ -340,6 +347,12 @@ void LawnApp::ReadFromRegistry()
+ 	int aHalfUnits = 2;
+ 	if (RegistryReadInteger("GameSpeedHalfUnits", &aHalfUnits))
+ 		mGameSpeedHalfUnits = std::clamp(aHalfUnits, 1, 4);
++#if defined(__IPHONEOS__)
++	RegistryReadBoolean("ShowChomperDigest", &mShowChomperDigest);
++	RegistryReadBoolean("ShowMagnetRecover", &mShowMagnetRecover);
++	RegistryReadBoolean("KernelPultAlwaysButter", &mKernelPultAlwaysButter);
++	RegistryReadBoolean("DragGridHints", &mDragGridHints);
++#endif
+ 	mGameSpeedRemainder = 0;
+ }
+ 
+@@ -361,6 +374,38 @@ void LawnApp::SetShowHealth(bool theEnabled)
+ 	RegistryWriteBoolean("ShowHealth", mShowHealth);
+ }
+ 
++void LawnApp::SetShowChomperDigest(bool theEnabled)
++{
++	mShowChomperDigest = theEnabled;
++#if defined(__IPHONEOS__)
++	RegistryWriteBoolean("ShowChomperDigest", mShowChomperDigest);
++#endif
++}
++
++void LawnApp::SetShowMagnetRecover(bool theEnabled)
++{
++	mShowMagnetRecover = theEnabled;
++#if defined(__IPHONEOS__)
++	RegistryWriteBoolean("ShowMagnetRecover", mShowMagnetRecover);
++#endif
++}
++
++void LawnApp::SetKernelPultAlwaysButter(bool theEnabled)
++{
++	mKernelPultAlwaysButter = theEnabled;
++#if defined(__IPHONEOS__)
++	RegistryWriteBoolean("KernelPultAlwaysButter", mKernelPultAlwaysButter);
++#endif
++}
++
++void LawnApp::SetDragGridHints(bool theEnabled)
++{
++	mDragGridHints = theEnabled;
++#if defined(__IPHONEOS__)
++	RegistryWriteBoolean("DragGridHints", mDragGridHints);
++#endif
++}
++
+ void LawnApp::SetGameSpeedHalfUnits(int theHalfUnits)
+ {
+ 	mGameSpeedHalfUnits = std::clamp(theHalfUnits, 1, 4);
+@@ -1219,6 +1264,11 @@ bool LawnApp::KillNewOptionsDialog()
+ 	if (aNewOptionsDialog == nullptr)
+ 		return false;
+ 
++#if defined(__IPHONEOS__)
++	KillDialog(Dialogs::DIALOG_NEWOPTIONS);
++	ClearUpdateBacklog();
++	return true;
++#else
+ 	bool wantWindowed = !aNewOptionsDialog->mFullscreenCheckbox->IsChecked();
+ 	bool want3D = aNewOptionsDialog->mHardwareAccelerationCheckbox->IsChecked();
+ 	SwitchScreenMode(wantWindowed, want3D, false);
+@@ -1226,6 +1276,7 @@ bool LawnApp::KillNewOptionsDialog()
+ 	KillDialog(Dialogs::DIALOG_NEWOPTIONS);
+ 	ClearUpdateBacklog();
+ 	return true;
++#endif
+ }
+ 
+ bool LawnApp::KillAlmanacDialog()
+@@ -3418,7 +3469,9 @@ void LawnApp::SwitchScreenMode(bool wantWindowed, bool is3d, bool force)
+ 	NewOptionsDialog* aNewOptionsDialog = (NewOptionsDialog*)GetDialog(Dialogs::DIALOG_NEWOPTIONS);
+ 	if (aNewOptionsDialog)
+ 	{
+-		aNewOptionsDialog->mFullscreenCheckbox->SetChecked(!mIsWindowed);
++#if !defined(__IPHONEOS__)
++		aNewOptionsDialog->mFullscreenCheckbox->SetChecked(!mIsWindowed, false);
++#endif
+ 	}
+ }
+ 
+diff --git a/src/LawnApp.h b/src/LawnApp.h
+index 1008f53..98cc625 100644
+--- a/src/LawnApp.h
++++ b/src/LawnApp.h
+@@ -142,6 +142,10 @@ public:
+ 	bool                            mAutoCollectSun = false;
+ 	bool                            mAutoCollectMoney = false;
+ 	bool                            mShowHealth = false;
++	bool                            mShowChomperDigest = true;
++	bool                            mShowMagnetRecover = true;
++	bool                            mKernelPultAlwaysButter = false;
++	bool                            mDragGridHints = true;
+ 	int                             mGameSpeedHalfUnits = 2;
+ 	int                             mGameSpeedRemainder = 0;
+ 
+@@ -158,6 +162,10 @@ public:
+ 	void                            SetAutoCollectSun(bool theEnabled);
+ 	void                            SetAutoCollectMoney(bool theEnabled);
+ 	void                            SetShowHealth(bool theEnabled);
++	void                            SetShowChomperDigest(bool theEnabled);
++	void                            SetShowMagnetRecover(bool theEnabled);
++	void                            SetKernelPultAlwaysButter(bool theEnabled);
++	void                            SetDragGridHints(bool theEnabled);
+ 	void                            SetGameSpeedHalfUnits(int theHalfUnits);
+ 	int GetAdventureStars(int theLevel);
+ 	bool HasAdventureDefenseBadge(int theLevel);
+diff --git a/src/SexyAppFramework/platform/default/Input.cpp b/src/SexyAppFramework/platform/default/Input.cpp
+index 113b842..8280d9a 100644
+--- a/src/SexyAppFramework/platform/default/Input.cpp
++++ b/src/SexyAppFramework/platform/default/Input.cpp
+@@ -33,6 +33,7 @@
+ extern "C" int PVZIsSceneActive(void);
+ extern "C" Uint64 PVZSceneInputEpoch(void);
+ extern "C" Uint32 PVZSceneInputResetTicks(void);
++static constexpr int PVZ_IOS_TOUCH_CANCEL_EVENT = 0x50565A01;
+ static Sexy::SingleTouchInput gIOSTouchInput;
+ static Uint64 gIOSObservedInputEpoch = std::numeric_limits<Uint64>::max();
+ static unsigned int gIOSInputLogBudget = 128;
+@@ -559,10 +560,8 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
+         if (epoch == gIOSObservedInputEpoch) return;
+         gIOSObservedInputEpoch = epoch;
+         gIOSTouchInput.Cancel();
+-        // Lose focus BEFORE releasing captured widgets, so an interrupted
+-        // press cannot activate a button. Native Scene state is authoritative.
+-        mActive = false;
+-        RehupFocus();
++        // Invalidate captured input before any synthetic mouse-up is delivered.
++        mWidgetManager->CancelPointerCapture();
+         const bool active = PVZIsSceneActive() != 0;
+         if (active) {
+             gIOSInputWindowBudget = std::min(gIOSInputLogBudget, gIOSInputWindowStarted ? 12u : 32u);
+@@ -605,10 +604,7 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
+         // without activating a button or depending on the next finger's ID.
+         if (touch.type == SDL_FINGERUP && gIOSTouchInput.Matches(touch.touchId, touch.fingerId)) {
+             gIOSTouchInput.Cancel();
+-            const bool hadFocus = mWidgetManager->mHasFocus;
+-            mWidgetManager->LostFocus();
+-            mWidgetManager->DoMouseUps();
+-            if (hadFocus) mWidgetManager->GotFocus();
++            mWidgetManager->CancelPointerCapture();
+         }
+         traceTouch(touch, reason);
+         return SDL_HasEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+@@ -668,6 +664,15 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
+ #ifdef __IPHONEOS__
+         // PollEvent pumps UIKit, which may have changed scene state meanwhile.
+         syncSceneInput();
++        if (event.type == SDL_USEREVENT && event.user.code == PVZ_IOS_TOUCH_CANCEL_EVENT) {
++            const SDL_TouchID cancelledTouch = static_cast<SDL_TouchID>(reinterpret_cast<intptr_t>(event.user.data1));
++            const SDL_FingerID cancelledFinger = static_cast<SDL_FingerID>(reinterpret_cast<intptr_t>(event.user.data2));
++            if (gIOSTouchInput.Matches(cancelledTouch, cancelledFinger)) {
++                gIOSTouchInput.Cancel();
++                mWidgetManager->CancelPointerCapture();
++            }
++            return SDL_HasEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
++        }
+         const bool legacyTouchMouse =
+             (event.type == SDL_MOUSEMOTION && event.motion.which == SDL_TOUCH_MOUSEID) ||
+             ((event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP) &&
+@@ -878,7 +883,13 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
+ 				if (event.button.clicks == 2)
+ 					btn = (event.button.button == SDL_BUTTON_LEFT) ? 2 : -2;
+ 
++#if defined(__IPHONEOS__)
++				mWidgetManager->mIsTouchEvent = event.button.which == SDL_TOUCH_MOUSEID;
++#endif
+ 				mWidgetManager->MouseDown(x, y, btn);
++#if defined(__IPHONEOS__)
++				mWidgetManager->mIsTouchEvent = false;
++#endif
+ 				break;
+ 			}
+ 
+@@ -898,11 +909,17 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
+ 					(event.button.button == SDL_BUTTON_LEFT) ? 1 :
+ 					(event.button.button == SDL_BUTTON_RIGHT) ? -1 :
+ 					3;
+-
++#if defined(__IPHONEOS__)
++				mWidgetManager->mIsTouchEvent = event.button.which == SDL_TOUCH_MOUSEID;
++#endif
+ 				mWidgetManager->MouseUp(x, y, btn);
++#if defined(__IPHONEOS__)
++				mWidgetManager->mIsTouchEvent = false;
++#endif
+ 				break;
+ 			}
+ 
++
+ 			case SDL_KEYDOWN:
+ 			{
+ 				mLastUserInputTick = mLastTimerTime;
+diff --git a/src/SexyAppFramework/widget/WidgetManager.cpp b/src/SexyAppFramework/widget/WidgetManager.cpp
+index fcbfb82..eef0fae 100644
+--- a/src/SexyAppFramework/widget/WidgetManager.cpp
++++ b/src/SexyAppFramework/widget/WidgetManager.cpp
+@@ -146,6 +146,18 @@ void WidgetManager::DoMouseUps()
+ 	}
+ }
+ 
++#if defined(__IPHONEOS__)
++void WidgetManager::CancelPointerCapture()
++{
++	++mPointerCancelEpoch;
++	const bool aRestoreFocus = mHasFocus;
++	LostFocus();
++	DoMouseUps();
++	if (aRestoreFocus)
++		GotFocus();
++}
++#endif
++
+ void WidgetManager::DeferOverlay(Widget* theWidget, int thePriority)
+ {
+ 	mDeferredOverlayWidgets.push_back(std::pair<Widget*, int>(theWidget, thePriority));
+@@ -201,6 +213,13 @@ void WidgetManager::FlushDeferredOverlayWidgets(int theMaxPriority)
+ 
+ void WidgetManager::DoMouseUps(Widget* theWidget, ulong theDownCode)
+ {
++#if defined(__IPHONEOS__)
++	++mPointerCancelEpoch;
++	const bool aPreviousTouchState = mIsTouchEvent;
++	const bool aPreviousUserRelease = mIsUserMouseUp;
++	mIsTouchEvent = false;
++	mIsUserMouseUp = false;
++#endif
+ 	int aClickCountTable[3] = { 1,-1, 3 };
+ 	for (int i = 0; i < 3; i++)
+ 	{
+@@ -210,6 +229,10 @@ void WidgetManager::DoMouseUps(Widget* theWidget, ulong theDownCode)
+ 			theWidget->MouseUp(mLastMouseX - theWidget->mX, mLastMouseY - theWidget->mY, aClickCountTable[i]);
+ 		}
+ 	}
++#if defined(__IPHONEOS__)
++	mIsTouchEvent = aPreviousTouchState;
++	mIsUserMouseUp = aPreviousUserRelease;
++#endif
+ }
+ 
+ void WidgetManager::RemapMouse(int& theX, int& theY)
+@@ -580,6 +603,10 @@ void WidgetManager::RehupMouse()
+ 
+ bool WidgetManager::MouseUp(int x, int y, int theClickCount)
+ {
++#if defined(__IPHONEOS__)
++	const bool aPreviousUserRelease = mIsUserMouseUp;
++	mIsUserMouseUp = mIsTouchEvent && theClickCount > 0;
++#endif
+ 	int aMask;
+ 
+ 	if (theClickCount < 0)
+@@ -607,6 +634,9 @@ bool WidgetManager::MouseUp(int x, int y, int theClickCount)
+ 		mDownButtons &= ~aMask;
+ 
+ 	MousePosition(x, y);
++#if defined(__IPHONEOS__)
++	mIsUserMouseUp = aPreviousUserRelease;
++#endif
+ 
+ 	return true;
+ }
+diff --git a/src/SexyAppFramework/widget/WidgetManager.h b/src/SexyAppFramework/widget/WidgetManager.h
+index 30d1611..03060aa 100644
+--- a/src/SexyAppFramework/widget/WidgetManager.h
++++ b/src/SexyAppFramework/widget/WidgetManager.h
+@@ -93,6 +93,11 @@ public:
+ 	int						mActualDownButtons;
+ 	bool					mKeyDown[0xFF];
+ 	int						mLastDownButtonId;
++#if defined(__IPHONEOS__)
++	uint64_t                mPointerCancelEpoch = 0;
++	bool                    mIsTouchEvent = false;
++	bool                    mIsUserMouseUp = false;
++#endif
+ 
+ 	int						mWidgetFlags;
+ 
+@@ -123,6 +128,9 @@ public:
+ 	void					DrawWidgetsTo(Graphics* g);
+ 	void					DoMouseUps(Widget* theWidget, ulong theDownCode);
+ 	void					DoMouseUps();
++#if defined(__IPHONEOS__)
++	void                    CancelPointerCapture();
++#endif
+ 	void					DeferOverlay(Widget* theWidget, int thePriority);
+ 	void					FlushDeferredOverlayWidgets(int theMaxPriority);
+ 
+diff --git a/tests/audit-ios-input.py b/tests/audit-ios-input.py
+index 24c877f..e6a23a9 100644
+--- a/tests/audit-ios-input.py
++++ b/tests/audit-ios-input.py
+@@ -1,6 +1,7 @@
+ import sys
+ from pathlib import Path
+ import subprocess
++import tempfile
+ r=(Path(sys.argv[1]).resolve() if len(sys.argv)>1 else Path(__file__).resolve().parents[1])/"src"
+ def extract(path,name):
+  s=path.read_text();a=s.index(name);b=s.index('{',a);i=b+1;d=1
+@@ -111,11 +112,14 @@ int main(){FakeWidgets w;FakeGL gl;SexyAppBase a;a.mWidgetManager=&w;a.mGLInterf
+  auto n=diagnosticCount;send(a,touch(SDL_FINGERDOWN,3000,now+1));send(a,touch(SDL_FINGERUP,3000,now+2));assert(diagnosticCount==n+2);
+  for(int i=0;i<200;++i){transition(a,false);transition(a,true);send(a,touch(SDL_FINGERDOWN,4000+i,now+1));send(a,touch(SDL_FINGERUP,4000+i,now+2));}
+  assert(gIOSInputLogBudget==0&&diagnosticCount<=256);
+- std::cout<<"PASS: drawable-scale invariant center mapping, zero drawable UP cancellation, bounded initial/resume diagnostic windows, global128 event cap; actual ProcessDeferredMessages/RehupFocus/UpdateViewport/RemapMouse, 100 background cycles, interrupted press cancellation, stale input, multitouch, repeated epochs, invalid coordinates/window and stale focus events\n";
++ std::cout<<"PASS: drawable-scale invariant center mapping, zero drawable UP cancellation, bounded initial/resume diagnostic windows, global128 event cap; real input/focus methods, 100 background cycles, interrupted press cancellation, stale input, multitouch, invalid coordinates/window and stale focus events\n";
+ }
+ '''
+ viewport=extract(r/'SexyAppFramework/graphics/GLInterface.cpp','void GLInterface::UpdateViewport()').replace('GLInterface::','FakeGL::')
+ remap=extract(r/'SexyAppFramework/widget/WidgetManager.cpp','void WidgetManager::RemapMouse(').replace('WidgetManager::','FakeWidgets::')
+-out=Path('/tmp/pvz-ios-input-regression.cpp');out.write_text(pre+viewport+'\n'+remap+'\n'+focus+'\n'+method+'\n'+post)
+-subprocess.run(['xcrun','clang++','-std=c++20','-O1','-g','-fsanitize=address,undefined','-fno-omit-frame-pointer','-Wshorten-64-to-32','-Werror','-I','/opt/homebrew/include/SDL2','-I',str(r),'-I',str(r/'SexyAppFramework'),str(out),'-o','/tmp/pvz-ios-input-regression'],check=True)
+-subprocess.run(['/tmp/pvz-ios-input-regression'],check=True,timeout=15)
++with tempfile.TemporaryDirectory(prefix='pvz-ios-input-') as directory:
++ out=Path(directory)/'pvz-ios-input-regression.cpp'
++ out.write_text(pre+viewport+'\n'+remap+'\n'+focus+'\n'+method+'\n'+post)
++ executable=Path(directory)/'pvz-ios-input-regression'
++ subprocess.run(['xcrun','clang++','-std=c++20','-O1','-g','-fsanitize=address,undefined','-fno-omit-frame-pointer','-Wshorten-64-to-32','-Werror','-I','/opt/homebrew/include/SDL2','-I',str(r),'-I',str(r/'SexyAppFramework'),str(out),'-o',str(executable)],check=True)
++ subprocess.run([str(executable)],check=True,timeout=15)
