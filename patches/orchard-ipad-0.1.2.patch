@@ -1,3 +1,29 @@
+diff --git a/CMake/ProjectVersion.cmake b/CMake/ProjectVersion.cmake
+index 79039bf..35db8df 100644
+--- a/CMake/ProjectVersion.cmake
++++ b/CMake/ProjectVersion.cmake
+@@ -65,4 +65,8 @@ if(GIT_FOUND AND EXISTS "${PROJECT_SOURCE_DIR}/.git")
+ 	unset(_git_dir)
+ endif()
+ 
++set(PVZP_VERSION "0.1.2")
++set(PVZP_VERSION_PLAIN "0.1.2")
++set(PVZP_BUILD_NUMBER "4")
++
+ configure_file("${PROJECT_SOURCE_DIR}/CMake/ProjectVersion.h.in" "${PROJECT_BINARY_DIR}/ProjectVersion.h" @ONLY)
+diff --git a/ios/configure-scene-support.py b/ios/configure-scene-support.py
+index 77390d6..9a3448d 100755
+--- a/ios/configure-scene-support.py
++++ b/ios/configure-scene-support.py
+@@ -98,7 +98,7 @@ def main():
+     for plist_path in plist_paths:
+         data = plistlib.loads(plist_path.read_bytes())
+         data['UIApplicationSceneManifest'] = scene_manifest
+-        data['UIViewControllerBasedStatusBarAppearance'] = True
++        data['UIViewControllerBasedStatusBarAppearance'] = False
+         plist_path.write_bytes(plistlib.dumps(data, sort_keys=False))
+     print('Scene bridge configured; all existing signing settings preserved.')
+ 
 diff --git a/ios/vcpkg-ports/sdl2/portfile.cmake b/ios/vcpkg-ports/sdl2/portfile.cmake
 index b835e11..ec64c58 100644
 --- a/ios/vcpkg-ports/sdl2/portfile.cmake
@@ -37,11 +63,17 @@ index 0000000..80fe545
 ++    }
 + }
 diff --git a/src/Lawn/Board.cpp b/src/Lawn/Board.cpp
-index 582eab5..fbb53cd 100644
+index 582eab5..950fac7 100644
 --- a/src/Lawn/Board.cpp
 +++ b/src/Lawn/Board.cpp
-@@ -69,6 +69,18 @@ constexpr const int FOG_BLOW_RETURN_TIME = 2000;
+@@ -67,8 +67,24 @@ constexpr const int SUN_COUNTDOWN_RANGE = 275;
+ constexpr const int SUN_COUNTDOWN_MAX = 950;
+ constexpr const int FOG_BLOW_RETURN_TIME = 2000;
  constexpr const int FLAG_RAISE_TIME = 100;
++constexpr const int ZEN_MAIN_MENU_X = 636;
++constexpr const int ZEN_MAIN_MENU_Y = 0;
++constexpr const int ZEN_STORE_BUTTON_X = 678;
++constexpr const int ZEN_STORE_BUTTON_Y = 58;
  
  bool gShownMoreSunTutorial = false;
 +#if defined(__IPHONEOS__)
@@ -59,7 +91,24 @@ index 582eab5..fbb53cd 100644
  
  Board::Board(LawnApp* theApp)
  {
-@@ -236,7 +248,13 @@ Board::Board(LawnApp* theApp)
+@@ -201,14 +217,14 @@ Board::Board(LawnApp* theApp)
+ 	if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN || mApp->mGameMode == GameMode::GAMEMODE_TREE_OF_WISDOM)
+ 	{
+ 		mMenuButton->SetLabel("[MAIN_MENU_BUTTON]");
+-		mMenuButton->Resize(628, -10, 163, 46);
++		mMenuButton->Resize(ZEN_MAIN_MENU_X, ZEN_MAIN_MENU_Y, 163, 46);
+ 
+ 		mStoreButton = std::make_unique<GameButton>(1);
+ 		mStoreButton->mButtonImage = IMAGE_ZENSHOPBUTTON;
+ 		mStoreButton->mOverImage = IMAGE_ZENSHOPBUTTON_HIGHLIGHT;
+ 		mStoreButton->mDownImage = IMAGE_ZENSHOPBUTTON_HIGHLIGHT;
+ 		mStoreButton->mParentWidget = this;
+-		mStoreButton->Resize(678, 33, IMAGE_ZENSHOPBUTTON->mWidth, 40);
++		mStoreButton->Resize(ZEN_STORE_BUTTON_X, ZEN_STORE_BUTTON_Y, IMAGE_ZENSHOPBUTTON->mWidth, 40);
+ 	}
+ 	else
+ 	{
+@@ -236,7 +252,13 @@ Board::Board(LawnApp* theApp)
  	}
  }
  
@@ -74,7 +123,7 @@ index 582eab5..fbb53cd 100644
  
  void BoardInitForPlayer()
  {
-@@ -3016,6 +3034,14 @@ void Board::MouseDrag(int x, int y)
+@@ -3016,6 +3038,14 @@ void Board::MouseDrag(int x, int y)
  {
  	Widget::MouseDrag(x, y);
  	mChallenge->MouseMove(x, y);
@@ -89,7 +138,7 @@ index 582eab5..fbb53cd 100644
  }
  
  Zombie* Board::ZombieHitTest(int theMouseX, int theMouseY)
-@@ -4368,6 +4394,13 @@ void Board::PickUpTool(GameObjectType theObjectType)
+@@ -4368,6 +4398,13 @@ void Board::PickUpTool(GameObjectType theObjectType)
  
  void Board::MouseDown(int x, int y, int theClickCount)
  {
@@ -103,7 +152,7 @@ index 582eab5..fbb53cd 100644
  	UpdateMousePosition();
  	Widget::MouseDown(x, y, theClickCount);
  	mIgnoreMouseUp = !CanInteractWithBoardButtons();
-@@ -4461,11 +4494,31 @@ void Board::MouseDown(int x, int y, int theClickCount)
+@@ -4461,11 +4498,31 @@ void Board::MouseDown(int x, int y, int theClickCount)
  		switch (aHitResult.mObjectType)
  		{
  		case GameObjectType::OBJECT_TYPE_SEEDPACKET:
@@ -136,7 +185,7 @@ index 582eab5..fbb53cd 100644
  		case GameObjectType::OBJECT_TYPE_NEXT_GARDEN:
  			if (mApp->mGameMode == GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN)
  			{
-@@ -4587,6 +4640,22 @@ bool Board::CanInteractWithBoardButtons()
+@@ -4587,6 +4644,22 @@ bool Board::CanInteractWithBoardButtons()
  void Board::MouseUp(int x, int y, int theClickCount)
  {
  	Widget::MouseUp(x, y, theClickCount);
@@ -159,7 +208,7 @@ index 582eab5..fbb53cd 100644
  	if (mIgnoreMouseUp)
  	{
  		mIgnoreMouseUp = false;
-@@ -4655,6 +4724,10 @@ void Board::Pause(bool thePause)
+@@ -4655,6 +4728,10 @@ void Board::Pause(bool thePause)
  {
  	if (mPaused == thePause)
  		return;
@@ -170,7 +219,25 @@ index 582eab5..fbb53cd 100644
  
  	mPaused = thePause;
  	if (thePause && mApp->mPlayerInfo->mCoins > 0)
-@@ -7454,6 +7527,34 @@ void Board::DrawUITop(Graphics* g)
+@@ -7144,13 +7221,13 @@ void Board::DrawTopRightUI(Graphics* g)
+ 	{
+ 		if (mChallenge->mChallengeState == STATECHALLENGE_ZEN_FADING)
+ 		{
+-			mMenuButton->mY = PvzpAnimateCurve(50, 0, mChallenge->mChallengeStateCounter, -10, -50, PvzpCurves::CURVE_EASE_IN_OUT);
+-			mStoreButton->mX = PvzpAnimateCurve(50, 0, mChallenge->mChallengeStateCounter, 678, 800, PvzpCurves::CURVE_EASE_IN_OUT);
++			mMenuButton->mY = PvzpAnimateCurve(50, 0, mChallenge->mChallengeStateCounter, ZEN_MAIN_MENU_Y, ZEN_MAIN_MENU_Y - 40, PvzpCurves::CURVE_EASE_IN_OUT);
++			mStoreButton->mX = PvzpAnimateCurve(50, 0, mChallenge->mChallengeStateCounter, ZEN_STORE_BUTTON_X, 800, PvzpCurves::CURVE_EASE_IN_OUT);
+ 		}
+ 		else
+ 		{
+-			mMenuButton->mY = -10;
+-			mStoreButton->mX = 678;
++			mMenuButton->mY = ZEN_MAIN_MENU_Y;
++			mStoreButton->mX = ZEN_STORE_BUTTON_X;
+ 		}
+ 	}
+ 
+@@ -7454,6 +7531,34 @@ void Board::DrawUITop(Graphics* g)
  		mAdvice->Draw(g);
  	}
  
@@ -620,7 +687,7 @@ index 1008f53..98cc625 100644
  	int GetAdventureStars(int theLevel);
  	bool HasAdventureDefenseBadge(int theLevel);
 diff --git a/src/SexyAppFramework/platform/default/Input.cpp b/src/SexyAppFramework/platform/default/Input.cpp
-index 113b842..8280d9a 100644
+index 113b842..661a377 100644
 --- a/src/SexyAppFramework/platform/default/Input.cpp
 +++ b/src/SexyAppFramework/platform/default/Input.cpp
 @@ -33,6 +33,7 @@
@@ -631,7 +698,27 @@ index 113b842..8280d9a 100644
  static Sexy::SingleTouchInput gIOSTouchInput;
  static Uint64 gIOSObservedInputEpoch = std::numeric_limits<Uint64>::max();
  static unsigned int gIOSInputLogBudget = 128;
-@@ -559,10 +560,8 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
+@@ -548,6 +549,19 @@ void SexyAppBase::SetTextInputRect(const Rect& theRect)
+ 	aRect.y = (theRect.mY - aLogical.mY) * aPresent.mHeight / aLogical.mHeight + aPresent.mY;
+ 	aRect.w = theRect.mWidth * aPresent.mWidth / aLogical.mWidth;
+ 	aRect.h = theRect.mHeight * aPresent.mHeight / aLogical.mHeight;
++          if (mWindow)
++          {
++              int windowWidth = 0, windowHeight = 0, drawableWidth = 0, drawableHeight = 0;
++              SDL_GetWindowSize(static_cast<SDL_Window*>(mWindow), &windowWidth, &windowHeight);
++              SDL_GL_GetDrawableSize(static_cast<SDL_Window*>(mWindow), &drawableWidth, &drawableHeight);
++              if (windowWidth > 0 && windowHeight > 0 && drawableWidth > 0 && drawableHeight > 0)
++              {
++                  aRect.x = static_cast<int>(static_cast<long long>(aRect.x) * windowWidth / drawableWidth);
++                  aRect.y = static_cast<int>(static_cast<long long>(aRect.y) * windowHeight / drawableHeight);
++                  aRect.w = static_cast<int>(static_cast<long long>(aRect.w) * windowWidth / drawableWidth);
++                  aRect.h = static_cast<int>(static_cast<long long>(aRect.h) * windowHeight / drawableHeight);
++              }
++          }
+ 	SDL_SetTextInputRect(&aRect);
+ }
+ 
+@@ -559,10 +573,8 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
          if (epoch == gIOSObservedInputEpoch) return;
          gIOSObservedInputEpoch = epoch;
          gIOSTouchInput.Cancel();
@@ -644,7 +731,47 @@ index 113b842..8280d9a 100644
          const bool active = PVZIsSceneActive() != 0;
          if (active) {
              gIOSInputWindowBudget = std::min(gIOSInputLogBudget, gIOSInputWindowStarted ? 12u : 32u);
-@@ -605,10 +604,7 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
+@@ -582,22 +594,35 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
+         }
+     };
+     syncSceneInput();
++    const auto scaleMouseToDrawable = [this](int& x, int& y, Uint32 mouseId) {
++        if (mouseId == SDL_TOUCH_MOUSEID || !mWindow) return;
++        int windowWidth = 0, windowHeight = 0, drawableWidth = 0, drawableHeight = 0;
++        SDL_GetWindowSize(static_cast<SDL_Window*>(mWindow), &windowWidth, &windowHeight);
++        SDL_GL_GetDrawableSize(static_cast<SDL_Window*>(mWindow), &drawableWidth, &drawableHeight);
++        if (windowWidth <= 0 || windowHeight <= 0 || drawableWidth <= 0 || drawableHeight <= 0) return;
++        x = static_cast<int>(static_cast<long long>(x) * drawableWidth / windowWidth);
++        y = static_cast<int>(static_cast<long long>(y) * drawableHeight / windowHeight);
++    };
+     const auto traceTouch = [this](const SDL_TouchFingerEvent& touch, const char* reason, int x = -1, int y = -1) {
+         if (touch.type == SDL_FINGERMOTION || gIOSInputLogBudget == 0 || gIOSInputWindowBudget == 0) return;
+         --gIOSInputLogBudget;
+         --gIOSInputWindowBudget;
+         const auto unixMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+             std::chrono::system_clock::now().time_since_epoch()).count();
+-        int logicalWidth = 0, logicalHeight = 0;
+-        if (mWindow) SDL_GetWindowSize(static_cast<SDL_Window*>(mWindow), &logicalWidth, &logicalHeight);
++        int logicalWidth = 0, logicalHeight = 0, drawableWidth = 0, drawableHeight = 0;
++        if (mWindow) {
++            SDL_GetWindowSize(static_cast<SDL_Window*>(mWindow), &logicalWidth, &logicalHeight);
++            SDL_GL_GetDrawableSize(static_cast<SDL_Window*>(mWindow), &drawableWidth, &drawableHeight);
++        }
+         int mappedX = x, mappedY = y;
+         const Rect& source = mWidgetManager->mMouseSourceRect;
+         if (x >= 0 && y >= 0 && source.mWidth > 0 && source.mHeight > 0)
+             mWidgetManager->RemapMouse(mappedX, mappedY);
+-        Sexy::LogInfoLn("PVZInput[ta-r4]: unix_ms={} tick={} epoch={} result={} type={} finger={} window={} active={} focus={} capture={} norm=({}, {}) pixels=({}, {}) mapped=({}, {}) logical_size=({}, {}) source=({}, {}, {}, {})",
++        Sexy::LogInfoLn("PVZInput[ta-r4]: unix_ms={} tick={} epoch={} result={} type={} finger={} window={} active={} focus={} capture={} norm=({}, {}) pixels=({}, {}) mapped=({}, {}) logical_size=({}, {}) drawable_size=({}, {}) source=({}, {}, {}, {})",
+             unixMs, SDL_GetTicks(), PVZSceneInputEpoch(), reason, touch.type, touch.fingerId, touch.windowID,
+             PVZIsSceneActive(), mHasFocus, mWidgetManager->mDownButtons != 0, touch.x, touch.y,
+-            x, y, mappedX, mappedY, logicalWidth, logicalHeight, source.mX, source.mY, source.mWidth, source.mHeight);
++            x, y, mappedX, mappedY, logicalWidth, logicalHeight, drawableWidth, drawableHeight,
++            source.mX, source.mY, source.mWidth, source.mHeight);
+         if (gIOSInputWindowBudget == 0) Sexy::LogInfoLn("PVZInput[ta-r4]: sample window complete; total_remaining={}", gIOSInputLogBudget);
+     };
+     const auto ignoreTouch = [this, &traceTouch](const SDL_TouchFingerEvent& touch, const char* reason) {
+@@ -605,10 +630,7 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
          // without activating a button or depending on the next finger's ID.
          if (touch.type == SDL_FINGERUP && gIOSTouchInput.Matches(touch.touchId, touch.fingerId)) {
              gIOSTouchInput.Cancel();
@@ -656,7 +783,7 @@ index 113b842..8280d9a 100644
          }
          traceTouch(touch, reason);
          return SDL_HasEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
-@@ -668,6 +664,15 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
+@@ -668,6 +690,15 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
  #ifdef __IPHONEOS__
          // PollEvent pumps UIKit, which may have changed scene state meanwhile.
          syncSceneInput();
@@ -672,7 +799,37 @@ index 113b842..8280d9a 100644
          const bool legacyTouchMouse =
              (event.type == SDL_MOUSEMOTION && event.motion.which == SDL_TOUCH_MOUSEID) ||
              ((event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP) &&
-@@ -878,7 +883,13 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
+@@ -819,6 +850,9 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
+ 						{
+ 							int x, y;
+ 							SDL_GetMouseState(&x, &y);
++#ifdef __IPHONEOS__
++                    scaleMouseToDrawable(x, y, 0);
++#endif
+ 							mWidgetManager->RemapMouse(x, y);
+ 							mMouseIn = true;
+ 							mWidgetManager->MouseMove(x, y);
+@@ -851,6 +885,9 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
+ 
+ 				int x = event.motion.x;
+ 				int y = event.motion.y;
++#ifdef __IPHONEOS__
++                    scaleMouseToDrawable(x, y, event.motion.which);
++#endif
+ 				mWidgetManager->RemapMouse(x, y);
+ 
+ 				mLastUserInputTick = mLastTimerTime;
+@@ -866,6 +903,9 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
+ 
+ 				int x = event.button.x;
+ 				int y = event.button.y;
++#ifdef __IPHONEOS__
++                    scaleMouseToDrawable(x, y, event.button.which);
++#endif
+ 				mWidgetManager->RemapMouse(x, y);
+ 
+ 				mLastUserInputTick = mLastTimerTime;
+@@ -878,7 +918,13 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
  				if (event.button.clicks == 2)
  					btn = (event.button.button == SDL_BUTTON_LEFT) ? 2 : -2;
  
@@ -686,7 +843,17 @@ index 113b842..8280d9a 100644
  				break;
  			}
  
-@@ -898,11 +909,17 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
+@@ -889,6 +935,9 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
+ 
+ 				int x = event.button.x;
+ 				int y = event.button.y;
++#ifdef __IPHONEOS__
++                    scaleMouseToDrawable(x, y, event.button.which);
++#endif
+ 				mWidgetManager->RemapMouse(x, y);
+ 
+ 				mLastUserInputTick = mLastTimerTime;
+@@ -898,11 +947,17 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
  					(event.button.button == SDL_BUTTON_LEFT) ? 1 :
  					(event.button.button == SDL_BUTTON_RIGHT) ? -1 :
  					3;
@@ -705,25 +872,39 @@ index 113b842..8280d9a 100644
  			case SDL_KEYDOWN:
  			{
  				mLastUserInputTick = mLastTimerTime;
+diff --git a/src/SexyAppFramework/platform/default/Window.cpp b/src/SexyAppFramework/platform/default/Window.cpp
+index 6e9a184..fa94664 100644
+--- a/src/SexyAppFramework/platform/default/Window.cpp
++++ b/src/SexyAppFramework/platform/default/Window.cpp
+@@ -67,6 +67,9 @@ void SexyAppBase::MakeWindow()
+ 
+ 		Uint32 winFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE
+ 			| (!mIsWindowed ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
++#ifdef __IPHONEOS__
++		winFlags |= SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_BORDERLESS;
++#endif
+ 
+ 		using WindowPtr = std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)>;
+ 		using GLContextPtr = std::unique_ptr<std::remove_pointer_t<SDL_GLContext>, decltype(&SDL_GL_DeleteContext)>;
 diff --git a/src/SexyAppFramework/widget/WidgetManager.cpp b/src/SexyAppFramework/widget/WidgetManager.cpp
-index fcbfb82..eef0fae 100644
+index fcbfb82..b2144cf 100644
 --- a/src/SexyAppFramework/widget/WidgetManager.cpp
 +++ b/src/SexyAppFramework/widget/WidgetManager.cpp
 @@ -146,6 +146,18 @@ void WidgetManager::DoMouseUps()
  	}
  }
  
-+#if defined(__IPHONEOS__)
 +void WidgetManager::CancelPointerCapture()
 +{
++#if defined(__IPHONEOS__)
 +	++mPointerCancelEpoch;
 +	const bool aRestoreFocus = mHasFocus;
 +	LostFocus();
 +	DoMouseUps();
 +	if (aRestoreFocus)
 +		GotFocus();
-+}
 +#endif
++}
 +
  void WidgetManager::DeferOverlay(Widget* theWidget, int thePriority)
  {
@@ -775,7 +956,7 @@ index fcbfb82..eef0fae 100644
  	return true;
  }
 diff --git a/src/SexyAppFramework/widget/WidgetManager.h b/src/SexyAppFramework/widget/WidgetManager.h
-index 30d1611..03060aa 100644
+index 30d1611..c8ebcf8 100644
 --- a/src/SexyAppFramework/widget/WidgetManager.h
 +++ b/src/SexyAppFramework/widget/WidgetManager.h
 @@ -93,6 +93,11 @@ public:
@@ -790,13 +971,11 @@ index 30d1611..03060aa 100644
  
  	int						mWidgetFlags;
  
-@@ -123,6 +128,9 @@ public:
+@@ -123,6 +128,7 @@ public:
  	void					DrawWidgetsTo(Graphics* g);
  	void					DoMouseUps(Widget* theWidget, ulong theDownCode);
  	void					DoMouseUps();
-+#if defined(__IPHONEOS__)
 +	void                    CancelPointerCapture();
-+#endif
  	void					DeferOverlay(Widget* theWidget, int thePriority);
  	void					FlushDeferredOverlayWidgets(int theMaxPriority);
  
