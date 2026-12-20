@@ -69,12 +69,21 @@ jobs:
           template.write_text(info)
           PY
 
+      - name: Fetch Orchard build patch
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.sha }}
+          path: build-config
+          fetch-depth: 1
+          persist-credentials: false
+
       - name: Apply 0.1.2 changes
         working-directory: source
         shell: bash
         run: |
           set -euo pipefail
-          patch --batch --forward -p1 < "$GITHUB_WORKSPACE/patches/orchard-ipad-0.1.2.patch"
+          patch --batch --forward -p1 < "$GITHUB_WORKSPACE/build-config/patches/orchard-ipad-0.1.2.patch"
 
       - name: Apply Retina and garden fixes
         working-directory: source
