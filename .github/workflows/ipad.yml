@@ -16,7 +16,7 @@ jobs:
       github.event.repository.visibility == 'public' &&
       github.repository_owner == github.actor &&
       github.repository_owner == github.triggering_actor &&
-      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      github.ref == 'refs/heads/feat/hd-1200p'
     runs-on: macos-26
     timeout-minutes: 45
     env:
@@ -122,7 +122,7 @@ jobs:
                   raise SystemExit('Missing iPad support or file sharing')
               if any(n.lower().endswith(('.pak', '.pak64', '.mobileprovision', '.p12', '.dat', '.dat64')) or '/userdata/' in n.lower() for n in z.namelist()):
                   raise SystemExit('Found unexpected data or signing files')
-          dest = pathlib.Path('result/Orchard-Test-0.1.2-unsigned.ipa')
+          dest = pathlib.Path('result/Orchard-Test-0.1.2-hd-1200p-unsigned.ipa')
           dest.parent.mkdir()
           shutil.copyfile(ipa, dest)
           print('Unsigned IPA SHA-256:', hashlib.sha256(dest.read_bytes()).hexdigest())
@@ -131,8 +131,8 @@ jobs:
       - name: Keep only the unsigned IPA for one day
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: Orchard-Test-0.1.2-unsigned
-          path: result/Orchard-Test-0.1.2-unsigned.ipa
+          name: Orchard-Test-0.1.2-hd-1200p-unsigned
+          path: result/Orchard-Test-0.1.2-hd-1200p-unsigned.ipa
           retention-days: 1
           compression-level: 0
           if-no-files-found: error

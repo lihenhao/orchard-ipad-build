@@ -809,6 +809,141 @@ index 1008f53..21e92d9 100644
  	void                            SetGameSpeedHalfUnits(int theHalfUnits);
  	int GetAdventureStars(int theLevel);
  	bool HasAdventureDefenseBadge(int theLevel);
+diff --git a/src/SexyAppFramework/graphics/Graphics.cpp b/src/SexyAppFramework/graphics/Graphics.cpp
+index 61919b0..8ceaad9 100644
+--- a/src/SexyAppFramework/graphics/Graphics.cpp
++++ b/src/SexyAppFramework/graphics/Graphics.cpp
+@@ -664,6 +664,8 @@ void Graphics::DrawString(std::string_view theString, int theX, int theY)
+ 
+ void Graphics::DrawImage(Sexy::Image* theImage, int theX, int theY)
+ {
++	Image* aImage = theImage->mHiDpiImage != nullptr ? theImage->mHiDpiImage : theImage;
++	const int aScale = aImage == theImage ? 1 : 2;
+ 	if (mScaleX!=1 || mScaleY!=1)
+ 	{
+ 		DrawImage(theImage,theX,theY,Rect(0,0,theImage->mWidth,theImage->mHeight));
+@@ -677,7 +679,17 @@ void Graphics::DrawImage(Sexy::Image* theImage, int theX, int theY)
+ 	Rect aSrcRect(aDestRect.mX - theX, aDestRect.mY - theY, aDestRect.mWidth, aDestRect.mHeight);
+ 
+ 	if ((aSrcRect.mWidth > 0) && (aSrcRect.mHeight > 0))
+-		mDestImage->Blt(theImage, aDestRect.mX, aDestRect.mY, aSrcRect, mColorizeImages ? mColor : Color::White, mDrawMode, mLinearBlend);
++	{
++		if (aImage == theImage)
++			mDestImage->Blt(aImage, aDestRect.mX, aDestRect.mY, aSrcRect, mColorizeImages ? mColor : Color::White, mDrawMode, mLinearBlend);
++		else
++		{
++			Rect aHiDpiSrcRect(aSrcRect.mX * aScale, aSrcRect.mY * aScale,
++				aSrcRect.mWidth * aScale, aSrcRect.mHeight * aScale);
++			mDestImage->StretchBlt(aImage, aDestRect, aHiDpiSrcRect, mClipRect,
++				mColorizeImages ? mColor : Color::White, mDrawMode, mFastStretch);
++		}
++	}
+ }
+ 
+ void Graphics::DrawImage(Image* theImage, int theX, int theY, const Rect& theSrcRect)
+@@ -700,10 +712,21 @@ void Graphics::DrawImage(Image* theImage, int theX, int theY, const Rect& theSrc
+ 	}
+ 
+ 	Rect aDestRect = Rect(theX, theY, theSrcRect.mWidth, theSrcRect.mHeight).Intersection(mClipRect);
+-	Rect aSrcRect(theSrcRect.mX + aDestRect.mX - theX, theSrcRect.mY + aDestRect.mY - theY, aDestRect.mWidth, aDestRect.mHeight);
++	Rect aLogicalSrcRect(theSrcRect.mX + aDestRect.mX - theX, theSrcRect.mY + aDestRect.mY - theY, aDestRect.mWidth, aDestRect.mHeight);
+ 
+-	if ((aSrcRect.mWidth > 0) && (aSrcRect.mHeight > 0))
+-		mDestImage->Blt(theImage, aDestRect.mX, aDestRect.mY, aSrcRect, mColorizeImages ? mColor : Color::White, mDrawMode, mLinearBlend);
++	if ((aLogicalSrcRect.mWidth > 0) && (aLogicalSrcRect.mHeight > 0))
++	{
++		Image* aImage = theImage->mHiDpiImage != nullptr ? theImage->mHiDpiImage : theImage;
++		if (aImage == theImage)
++			mDestImage->Blt(aImage, aDestRect.mX, aDestRect.mY, aLogicalSrcRect, mColorizeImages ? mColor : Color::White, mDrawMode, mLinearBlend);
++		else
++		{
++			Rect aHiDpiSrcRect(aLogicalSrcRect.mX * 2, aLogicalSrcRect.mY * 2,
++				aLogicalSrcRect.mWidth * 2, aLogicalSrcRect.mHeight * 2);
++			mDestImage->StretchBlt(aImage, aDestRect, aHiDpiSrcRect, mClipRect,
++				mColorizeImages ? mColor : Color::White, mDrawMode, mFastStretch);
++		}
++	}
+ }
+ 
+ void Graphics::DrawImageMirror(Image* theImage, int theX, int theY, bool mirror)
+diff --git a/src/SexyAppFramework/graphics/Image.cpp b/src/SexyAppFramework/graphics/Image.cpp
+index 4b9295c..25b8b22 100644
+--- a/src/SexyAppFramework/graphics/Image.cpp
++++ b/src/SexyAppFramework/graphics/Image.cpp
+@@ -49,7 +49,10 @@ Image::Image(const Image& theImage) :
+ 		mAnimInfo = std::make_unique<AnimInfo>(*theImage.mAnimInfo);
+ }
+ 
+-Image::~Image() = default;
++Image::~Image()
++{
++	delete mHiDpiImage;
++}
+ 
+ int Image::GetWidth()
+ {
+diff --git a/src/SexyAppFramework/graphics/Image.h b/src/SexyAppFramework/graphics/Image.h
+index 8fd2587..14c6f64 100644
+--- a/src/SexyAppFramework/graphics/Image.h
++++ b/src/SexyAppFramework/graphics/Image.h
+@@ -80,6 +80,7 @@ public:
+ 	std::string				mFilePath;
+ 	int						mWidth;
+ 	int						mHeight;
++	Image*						mHiDpiImage = nullptr;
+ 
+ 	// for image strips
+ 	int						mNumRows;
+diff --git a/src/SexyAppFramework/misc/ResourceManager.cpp b/src/SexyAppFramework/misc/ResourceManager.cpp
+index 54224ca..9fab8be 100644
+--- a/src/SexyAppFramework/misc/ResourceManager.cpp
++++ b/src/SexyAppFramework/misc/ResourceManager.cpp
+@@ -35,9 +35,24 @@
+ #include "imagelib/ImageLib.h"
+ //#define SEXY_PERF_ENABLED
+ #include "PerfTimer.h"
++#include <filesystem>
+ 
+ using namespace Sexy;
+ 
++static bool IsHiDpiOptionsImage(const ResourceManager::ImageRes* theRes)
++{
++	return theRes->mId == "IMAGE_OPTIONS_CHECKBOX0" ||
++		theRes->mId == "IMAGE_OPTIONS_CHECKBOX1" ||
++		theRes->mId == "IMAGE_OPTIONS_BACKTOGAMEBUTTON0" ||
++		theRes->mId == "IMAGE_OPTIONS_BACKTOGAMEBUTTON2";
++}
++
++static std::string HiDpiSidecarPath(const std::string& thePath)
++{
++	const std::filesystem::path aPath(thePath);
++	return (std::filesystem::path("hd-samples-2x") / (aPath.stem().string() + "-2x.png")).generic_string();
++}
++
+ void ResourceManager::ImageRes::DeleteResource()
+ {
+ 	mImage.Release();
+@@ -748,6 +763,20 @@ bool ResourceManager::DoLoadImage(ImageRes *theRes)
+ 	if (aGLImage->mPurgeBits)
+ 		aGLImage->PurgeBits();
+ 
++	if (IsHiDpiOptionsImage(theRes) && theRes->mRows == 1 && theRes->mCols == 1)
++	{
++		const std::string aSidecar = GetResourcePath(HiDpiSidecarPath(theRes->mPath));
++		if (FileExists(aSidecar) && aGLImage->mHiDpiImage == nullptr)
++		{
++			GLImage* aHiDpiImage = gSexyAppBase->GetImage(aSidecar, true);
++			if (aHiDpiImage != nullptr && aHiDpiImage->mWidth == aGLImage->mWidth * 2 &&
++				aHiDpiImage->mHeight == aGLImage->mHeight * 2)
++				aGLImage->mHiDpiImage = aHiDpiImage;
++			else
++				delete aHiDpiImage;
++		}
++	}
++
+ 	ResourceLoadedHook(theRes);
+ 	return true;
+ }
 diff --git a/src/SexyAppFramework/platform/default/Input.cpp b/src/SexyAppFramework/platform/default/Input.cpp
 index 113b842..661a377 100644
 --- a/src/SexyAppFramework/platform/default/Input.cpp
