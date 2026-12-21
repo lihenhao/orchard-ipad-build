@@ -246,10 +246,33 @@ index 582eab5..37d9775 100644
  	{
  		mCursorObject->Draw(g);
 diff --git a/src/Lawn/Plant.cpp b/src/Lawn/Plant.cpp
-index 3f36688..10a1666 100644
+index 3f36688..bcf2564 100644
 --- a/src/Lawn/Plant.cpp
 +++ b/src/Lawn/Plant.cpp
-@@ -796,7 +796,11 @@ bool Plant::FindTargetAndFire(int theRow, PlantWeapon thePlantWeapon)
+@@ -406,12 +406,16 @@ void Plant::PlantInitialize(int theGridX, int theGridY, SeedType theSeedType, Se
+ 		aBodyReanim->AssignRenderGroupToTrack("Pumpkin_back", 1);
+ 		break;
+ 	}
+-	case SeedType::SEED_CHOMPER:
+-		mState = PlantState::STATE_READY;
+-		break;
+-	case SeedType::SEED_PLANTERN:
+-	{
+-		mStateCountdown = 50;
++		case SeedType::SEED_CHOMPER:
++			mState = PlantState::STATE_READY;
++			PVZP_ASSERT(aBodyReanim);
++			aBodyReanim->AssignRenderGroupToTrack("Zombie_outerarm_hand", RENDER_GROUP_HIDDEN);
++			aBodyReanim->AssignRenderGroupToTrack("Zombie_outerarm_lower", RENDER_GROUP_HIDDEN);
++			break;
++		case SeedType::SEED_PLANTERN:
++		{
++			mStateCountdown = 50;
++
+ 
+ 		if (!IsOnBoard() || mApp->mGameMode != GameMode::GAMEMODE_CHALLENGE_ZEN_GARDEN)
+ 		{
+@@ -796,7 +800,11 @@ bool Plant::FindTargetAndFire(int theRow, PlantWeapon thePlantWeapon)
  		case SeedType::SEED_WINTERMELON:    mShootingCounter = 36;  break;
  		case SeedType::SEED_KERNELPULT:
  		{
@@ -262,7 +285,7 @@ index 3f36688..10a1666 100644
  			{
  				aBodyReanim = mApp->ReanimationGet(mBodyReanimID);
  				aBodyReanim->AssignRenderGroupToPrefix("Cornpult_butter", RENDER_GROUP_NORMAL);
-@@ -807,6 +811,7 @@ bool Plant::FindTargetAndFire(int theRow, PlantWeapon thePlantWeapon)
+@@ -807,6 +815,7 @@ bool Plant::FindTargetAndFire(int theRow, PlantWeapon thePlantWeapon)
  			mShootingCounter = 30;
  			break;
  		}
@@ -270,7 +293,7 @@ index 3f36688..10a1666 100644
  		case SeedType::SEED_CACTUS:         mShootingCounter = 35;  break;
  		default:                            mShootingCounter = 29;  break;
  		}
-@@ -3702,7 +3707,12 @@ void Plant::DrawMagnetItems(Graphics* g)
+@@ -3702,7 +3711,12 @@ void Plant::DrawMagnetItems(Graphics* g)
  			int aCelRow = 0, aCelCol = 0;
  			Image* aImage = nullptr;
  			float aScale = 0.8f;
@@ -284,7 +307,7 @@ index 3f36688..10a1666 100644
  			if (aMagnetItem->mItemType == MagnetItemType::MAGNET_ITEM_PAIL_1)
  			{
  				aImage = IMAGE_REANIM_ZOMBIE_BUCKET1;
-@@ -3794,7 +3804,14 @@ void Plant::DrawMagnetItems(Graphics* g)
+@@ -3794,7 +3808,14 @@ void Plant::DrawMagnetItems(Graphics* g)
  			}
  			else
  			{
@@ -300,7 +323,7 @@ index 3f36688..10a1666 100644
  			}
  		}
  	}
-@@ -4094,6 +4111,39 @@ void Plant::Draw(Graphics* g)
+@@ -4094,6 +4115,30 @@ void Plant::Draw(Graphics* g)
  			DrawMagnetItems(g);
  		}
  	}
@@ -311,30 +334,21 @@ index 3f36688..10a1666 100644
 +		mApp->mShowChomperDigest && !mDead && !mSquished &&
 +		mOnBungeeState == PlantOnBungeeState::NOT_ON_BUNGEE && IsOnBoard() && IsInPlay())
 +	{
-+		const float aCenterX = aOffsetX + 61.0f;
-+		const float aCenterY = aOffsetY + 24.0f;
-+		constexpr float aRadius = 9.0f;
++			const float aCenterX = aOffsetX + 61.0f;
++			const float aCenterY = aOffsetY + 24.0f;
++
++
 +		const float aProgress = mState == PlantState::STATE_CHOMPER_SWALLOWING ? 0.12f :
 +			std::clamp(static_cast<float>(mStateCountdown) / 4000.0f, 0.12f, 1.0f);
-+		constexpr float aHalfPi = 1.57079632679f;
-+		constexpr float aTwoPi = 6.28318530718f;
-+		const int aSegments = std::max(1, static_cast<int>(24.0f * aProgress));
-+		g->SetColor(Color(47, 37, 58, 160));
-+		for (int i = 0; i < 24; i++)
-+		{
-+			const float aStart = -aHalfPi + aTwoPi * i / 24.0f;
-+			const float aEnd = -aHalfPi + aTwoPi * (i + 1) / 24.0f;
-+			g->DrawLineAA(FloatRoundToInt(aCenterX + std::cos(aStart) * aRadius), FloatRoundToInt(aCenterY + std::sin(aStart) * aRadius),
-+				FloatRoundToInt(aCenterX + std::cos(aEnd) * aRadius), FloatRoundToInt(aCenterY + std::sin(aEnd) * aRadius));
-+		}
-+		g->SetColor(Color(208, 169, 224, 235));
-+		for (int i = 0; i < aSegments; i++)
-+		{
-+			const float aStart = -aHalfPi + aTwoPi * aProgress * i / aSegments;
-+			const float aEnd = -aHalfPi + aTwoPi * aProgress * (i + 1) / aSegments;
-+			g->DrawLineAA(FloatRoundToInt(aCenterX + std::cos(aStart) * aRadius), FloatRoundToInt(aCenterY + std::sin(aStart) * aRadius),
-+				FloatRoundToInt(aCenterX + std::cos(aEnd) * aRadius), FloatRoundToInt(aCenterY + std::sin(aEnd) * aRadius));
-+		}
++			const float aHandScale = aProgress;
++
++			PvzpDrawImageCenterScaledF(g, IMAGE_REANIM_ZOMBIE_OUTERARM_HAND,
++
++				aCenterX - IMAGE_REANIM_ZOMBIE_OUTERARM_HAND->mWidth * 0.5f,
++				aCenterY - IMAGE_REANIM_ZOMBIE_OUTERARM_HAND->mHeight * 0.5f,
++				aHandScale, aHandScale);
++
++
 +	}
 +#endif
  }
@@ -369,10 +383,20 @@ index 4513ff1..bfabe72 100644
  
  bool SeedPacket::CanPickUp()
 diff --git a/src/Lawn/Widget/NewOptionsDialog.cpp b/src/Lawn/Widget/NewOptionsDialog.cpp
-index d05d22b..8bff85c 100644
+index d05d22b..4283dea 100644
 --- a/src/Lawn/Widget/NewOptionsDialog.cpp
 +++ b/src/Lawn/Widget/NewOptionsDialog.cpp
-@@ -130,6 +130,17 @@ NewOptionsDialog::NewOptionsDialog(LawnApp* theApp, bool theFromGameSelector) :
+@@ -122,14 +122,26 @@ NewOptionsDialog::NewOptionsDialog(LawnApp* theApp, bool theFromGameSelector) :
+ 	mFullscreenCheckbox->SetVisible(false);
+ #endif
+ #if defined(__IPHONEOS__) || defined(__APPLE__)
+-	mAutoCollectSunCheckbox = MakeNewCheckbox(NewOptionsDialog_AutoCollectSun, this, theApp->mAutoCollectSun);
+-	mAutoCollectMoneyCheckbox = MakeNewCheckbox(NewOptionsDialog_AutoCollectMoney, this, theApp->mAutoCollectMoney);
++		mAutoCollectSunCheckbox = MakeNewCheckbox(NewOptionsDialog_AutoCollectSun, this, theApp->mAutoCollectSun || theApp->mAutoCollectMoney);
++
+ 	mShowHealthCheckbox = MakeNewCheckbox(NewOptionsDialog_ShowHealth, this, theApp->mShowHealth);
+ 	mGameSpeedButton = std::make_unique<GameSpeedButton>(NewOptionsDialog_GameSpeed, this);
+ 	mGameSpeedButton->SetLabel(GameSpeedLabel(theApp->mGameSpeedHalfUnits));
  	mGameSpeedButton->mHasAlpha = true;
  	mGameSpeedButton->mHasTransparencies = true;
  #endif
@@ -380,6 +404,7 @@ index d05d22b..8bff85c 100644
 +		mShowChomperDigestCheckbox = MakeNewCheckbox(NewOptionsDialog_ShowChomperDigest, this, theApp->mShowChomperDigest);
 +		mShowMagnetRecoverCheckbox = MakeNewCheckbox(NewOptionsDialog_ShowMagnetRecover, this, theApp->mShowMagnetRecover);
 +		mKernelPultAlwaysButterCheckbox = MakeNewCheckbox(NewOptionsDialog_KernelPultAlwaysButter, this, theApp->mKernelPultAlwaysButter);
++
 +		mShowChomperDigestCheckbox->mMouseInsets = Insets(-120, 0, 0, 0);
 +		mShowMagnetRecoverCheckbox->mMouseInsets = Insets(-120, 0, 0, 0);
 +		mKernelPultAlwaysButterCheckbox->mMouseInsets = Insets(-120, 0, 0, 0);
@@ -390,7 +415,38 @@ index d05d22b..8bff85c 100644
  
  	if (mFromGameSelector)
  	{
-@@ -197,6 +208,12 @@ void NewOptionsDialog::AddedToManager(Sexy::WidgetManager* theWidgetManager)
+@@ -169,15 +181,16 @@ NewOptionsDialog::~NewOptionsDialog() = default;
+ 
+ int NewOptionsDialog::GetPreferredHeight([[maybe_unused]] int theWidth)
+ {
+-	return IMAGE_OPTIONS_MENUBACK->mHeight
+ #if defined(__IPHONEOS__)
+-		+ 82
++	return IMAGE_OPTIONS_MENUBACK->mHeight + 43;
+ #elif defined(__APPLE__)
+-			+ 102
++	return IMAGE_OPTIONS_MENUBACK->mHeight + 63;
++#else
++	return IMAGE_OPTIONS_MENUBACK->mHeight;
+ #endif
+-		;
+ }
+ 
++
+ void NewOptionsDialog::AddedToManager(Sexy::WidgetManager* theWidgetManager)
+ {
+ 	Dialog::AddedToManager(theWidgetManager);
+@@ -189,14 +202,19 @@ void NewOptionsDialog::AddedToManager(Sexy::WidgetManager* theWidgetManager)
+ 	AddWidget(mHardwareAccelerationCheckbox.get());
+ 	AddWidget(mFullscreenCheckbox.get());
+ 	AddWidget(mBackToGameButton.get());
+-	if (mAutoCollectSunCheckbox)
++		if (mAutoCollectSunCheckbox)
+ 		AddWidget(mAutoCollectSunCheckbox.get());
+-	if (mAutoCollectMoneyCheckbox)
+-		AddWidget(mAutoCollectMoneyCheckbox.get());
++
+ 	if (mShowHealthCheckbox)
  		AddWidget(mShowHealthCheckbox.get());
  	if (mGameSpeedButton)
  		AddWidget(mGameSpeedButton.get());
@@ -403,7 +459,17 @@ index d05d22b..8bff85c 100644
  }
  
  void NewOptionsDialog::RemovedFromManager(Sexy::WidgetManager* theWidgetManager)
-@@ -218,6 +235,12 @@ void NewOptionsDialog::RemovedFromManager(Sexy::WidgetManager* theWidgetManager)
+@@ -210,14 +228,19 @@ void NewOptionsDialog::RemovedFromManager(Sexy::WidgetManager* theWidgetManager)
+ 	RemoveWidget(mBackToMainButton.get());
+ 	RemoveWidget(mBackToGameButton.get());
+ 	RemoveWidget(mRestartButton.get());
+-	if (mAutoCollectSunCheckbox)
++		if (mAutoCollectSunCheckbox)
+ 		RemoveWidget(mAutoCollectSunCheckbox.get());
+-	if (mAutoCollectMoneyCheckbox)
+-		RemoveWidget(mAutoCollectMoneyCheckbox.get());
++
+ 	if (mShowHealthCheckbox)
  		RemoveWidget(mShowHealthCheckbox.get());
  	if (mGameSpeedButton)
  		RemoveWidget(mGameSpeedButton.get());
@@ -416,7 +482,31 @@ index d05d22b..8bff85c 100644
  }
  
  void NewOptionsDialog::Resize(int theX, int theY, int theWidth, int theHeight)
-@@ -262,11 +285,16 @@ void NewOptionsDialog::Resize(int theX, int theY, int theWidth, int theHeight)
+@@ -249,25 +272,31 @@ void NewOptionsDialog::Resize(int theX, int theY, int theWidth, int theHeight)
+ 	// Use the original slider thumb height to make room for a row per gameplay option.
+ 	mMusicVolumeSlider->Resize(199, 106, 135, 29);
+ 	mSfxVolumeSlider->Resize(199, 135, 135, 29);
+-	mAutoCollectSunCheckbox->Resize(283, 164, 42, 39);
+-	mGameSpeedButton->Resize(283, 203, 83, 29);
+-	mShowHealthCheckbox->Resize(283, 232, 42, 39);
+-	mAutoCollectMoneyCheckbox->Resize(283, 271, 42, 39);
+-	mHardwareAccelerationCheckbox->Resize(161, 310, 42, 39);
+-	mFullscreenCheckbox->Resize(305, 310, 42, 39);
+-	mAlmanacButton->mY += 113;
+-	mRestartButton->mY += 113;
+-	mBackToMainButton->mY += 113;
+-	mBackToGameButton->mY += 105;
++		mAutoCollectSunCheckbox->Resize(283, 164, 42, 39);
++		mGameSpeedButton->Resize(283, 203, 83, 29);
++		mShowHealthCheckbox->Resize(283, 232, 42, 39);
++		mHardwareAccelerationCheckbox->Resize(161, 271, 42, 39);
++		mFullscreenCheckbox->Resize(305, 271, 42, 39);
++
++		mAlmanacButton->mY += 74;
++		mRestartButton->mY += 74;
++		mBackToMainButton->mY += 74;
++		mBackToGameButton->mY += 66;
++
  #elif defined(__IPHONEOS__)
  	if (mAutoCollectSunCheckbox)
  	{
@@ -425,20 +515,37 @@ index d05d22b..8bff85c 100644
 -		mGameSpeedButton->Resize(251, 210 + (mFromGameSelector ? 20 : 0), 83, 30);
 -		mShowHealthCheckbox->Resize(283, 247 + (mFromGameSelector ? 15 : 0), 42, 39);
 -		mAutoCollectMoneyCheckbox->Resize(283, 287 + (mFromGameSelector ? 15 : 0), 42, 39);
+-		constexpr int aExtraRowsHeight = 82;
 +		// Long labels stay on the wider upper rows; short labels use the narrow lower rows.
-+		mAutoCollectMoneyCheckbox->Resize(300, 170 + (mFromGameSelector ? 15 : 0), 42, 39);
-+		mAutoCollectSunCheckbox->Resize(300, 209 + (mFromGameSelector ? 15 : 0), 42, 39);
-+		mShowHealthCheckbox->Resize(300, 248 + (mFromGameSelector ? 15 : 0), 42, 39);
-+		mGameSpeedButton->Resize(294, 287 + (mFromGameSelector ? 20 : 0), 83, 30);
++		mAutoCollectSunCheckbox->Resize(300, 170 + (mFromGameSelector ? 15 : 0), 42, 39);
++		mShowHealthCheckbox->Resize(300, 209 + (mFromGameSelector ? 15 : 0), 42, 39);
++		mGameSpeedButton->Resize(284, 248 + (mFromGameSelector ? 20 : 0), 58, 30);
 +		const int aLeftOffset = mFromGameSelector ? 15 : 0;
 +		mShowChomperDigestCheckbox->Resize(132, 170 + aLeftOffset, 42, 39);
 +		mShowMagnetRecoverCheckbox->Resize(132, 209 + aLeftOffset, 42, 39);
 +		mKernelPultAlwaysButterCheckbox->Resize(132, 248 + aLeftOffset, 42, 39);
 +
- 		constexpr int aExtraRowsHeight = 82;
++		constexpr int aExtraRowsHeight = 43;
++
  		mAlmanacButton->mY += aExtraRowsHeight;
  		mRestartButton->mY += aExtraRowsHeight;
-@@ -335,13 +363,18 @@ void NewOptionsDialog::Draw(Sexy::Graphics* g)
+ 		mBackToMainButton->mY += aExtraRowsHeight;
+@@ -324,10 +353,10 @@ void NewOptionsDialog::Draw(Sexy::Graphics* g)
+ 	};
+ 	drawLabel(mApp->GetString("OPTIONS_MUSIC_LABEL", "Music"), aSliderLabelsX, mMusicVolumeSlider->mY + 19);
+ 	drawLabel(mApp->GetString("OPTIONS_SOUNDFX", "Sound FX"), aSliderLabelsX, mSfxVolumeSlider->mY + 19);
+-	drawLabel(mApp->GetString("OPTIONS_AUTO_COLLECT_SUN", aChinese ? "自动收集阳光" : "Collect sun"), aCheckboxLabelsX, mAutoCollectSunCheckbox->mY + 22);
+-	drawLabel(mApp->GetString("OPTIONS_GAME_SPEED", aChinese ? "游戏速度" : "Game speed"), aCheckboxLabelsX, mGameSpeedButton->mY + 19);
+-	drawLabel(mApp->GetString("OPTIONS_SHOW_HEALTH", aChinese ? "显示生命" : "Show health"), aCheckboxLabelsX, mShowHealthCheckbox->mY + 22);
+-	drawLabel(mApp->GetString("OPTIONS_AUTO_COLLECT_MONEY", aChinese ? "自动收集金币" : "Collect coins"), aCheckboxLabelsX, mAutoCollectMoneyCheckbox->mY + 22);
++		drawLabel(mApp->GetString("OPTIONS_AUTO_COLLECT", aChinese ? "自动收集" : "Auto collect"), aCheckboxLabelsX, mAutoCollectSunCheckbox->mY + 22);
++		drawLabel(mApp->GetString("OPTIONS_GAME_SPEED", aChinese ? "游戏速度" : "Game speed"), aCheckboxLabelsX, mGameSpeedButton->mY + 19);
++		drawLabel(mApp->GetString("OPTIONS_SHOW_HEALTH", aChinese ? "显示生命" : "Show health"), aCheckboxLabelsX, mShowHealthCheckbox->mY + 22);
++
+ 	drawLabel(mApp->GetString("OPTIONS_3D_ACCELERATION", "3D Acceleration"), mHardwareAccelerationCheckbox->mX - 9, mHardwareAccelerationCheckbox->mY + 22);
+ 	drawLabel(mApp->GetString("OPTIONS_FULL_SCREEN", "Full Screen"), mFullscreenCheckbox->mX - 9, mFullscreenCheckbox->mY + 22);
+ #else
+@@ -335,13 +364,17 @@ void NewOptionsDialog::Draw(Sexy::Graphics* g)
  	PvzpDrawString(g, mApp->GetString("OPTIONS_SOUNDFX", "Sound FX"), aSliderLabelsX, 167 + aSfxOffset, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
  #if defined(__IPHONEOS__)
  	const bool aChinese = mApp->GetString("LOCALE", "").starts_with("Chinese");
@@ -449,8 +556,7 @@ index d05d22b..8bff85c 100644
 -	PvzpDrawString(g, mApp->GetString("OPTIONS_SHOW_HEALTH", aChinese ? "显示生命" : "Show health"), aCheckboxLabelsX, aHealthBaseline, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
 -	PvzpDrawString(g, mApp->GetString("OPTIONS_AUTO_COLLECT_MONEY", aChinese ? "自动收集金币" : "Collect coins"), aCheckboxLabelsX, aHealthBaseline + 40, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
 -#else
-+		PvzpDrawString(g, mApp->GetString("OPTIONS_AUTO_COLLECT_MONEY", aChinese ? "自动收集金币" : "Collect coins"), 291, mAutoCollectMoneyCheckbox->mY + 22, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
-+		PvzpDrawString(g, mApp->GetString("OPTIONS_AUTO_COLLECT_SUN", aChinese ? "自动收集阳光" : "Collect sun"), 291, mAutoCollectSunCheckbox->mY + 22, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
++		PvzpDrawString(g, mApp->GetString("OPTIONS_AUTO_COLLECT", aChinese ? "自动收集" : "Auto collect"), 291, mAutoCollectSunCheckbox->mY + 22, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
 +		PvzpDrawString(g, mApp->GetString("OPTIONS_SHOW_HEALTH", aChinese ? "显示生命" : "Show health"), 291, mShowHealthCheckbox->mY + 22, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
 +		PvzpDrawString(g, mApp->GetString("OPTIONS_GAME_SPEED", aChinese ? "游戏速度" : "Game speed"), 285, mGameSpeedButton->mY + 19, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
 +
@@ -464,7 +570,20 @@ index d05d22b..8bff85c 100644
  	PvzpDrawString(g, mApp->GetString("OPTIONS_3D_ACCELERATION", "3D Acceleration"), aCheckboxLabelsX, 197 + a3DAccelOffset, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
  	PvzpDrawString(g, mApp->GetString("OPTIONS_FULL_SCREEN", "Full Screen"), aCheckboxLabelsX, 229 + aFullScreenOffset, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
  #endif
-@@ -383,7 +416,26 @@ void NewOptionsDialog::CheckboxChecked(int theId, bool checked)
+@@ -374,16 +407,33 @@ void NewOptionsDialog::CheckboxChecked(int theId, bool checked)
+ {
+ 	switch (theId)
+ 	{
+-	case NewOptionsDialog_AutoCollectSun:
+-		mApp->SetAutoCollectSun(checked);
+-		break;
+-	case NewOptionsDialog_AutoCollectMoney:
+-		mApp->SetAutoCollectMoney(checked);
+-		break;
++		case NewOptionsDialog_AutoCollectSun:
++			mApp->SetAutoCollect(checked);
++			break;
++
  	case NewOptionsDialog_ShowHealth:
  		mApp->SetShowHealth(checked);
  		break;
@@ -479,8 +598,8 @@ index d05d22b..8bff85c 100644
 +		mApp->SetKernelPultAlwaysButter(checked);
 +		break;
 +	#endif
- 
 +
+ 
 +#if defined(__IPHONEOS__)
 +	case NewOptionsDialog::NewOptionsDialog_Fullscreen:
 +		mFullscreenCheckbox->SetChecked(true, false);
@@ -491,7 +610,7 @@ index d05d22b..8bff85c 100644
  	case NewOptionsDialog::NewOptionsDialog_Fullscreen:
  		if (!checked && mApp->mForceFullscreen)
  		{
-@@ -398,11 +450,9 @@ void NewOptionsDialog::CheckboxChecked(int theId, bool checked)
+@@ -398,11 +448,9 @@ void NewOptionsDialog::CheckboxChecked(int theId, bool checked)
  				"[DIALOG_BUTTON_OK]",
  				Dialog::BUTTONS_FOOTER
  			);
@@ -503,7 +622,7 @@ index d05d22b..8bff85c 100644
  	case NewOptionsDialog::NewOptionsDialog_HardwareAcceleration:
  		if (checked)
  		{
-@@ -437,6 +487,7 @@ void NewOptionsDialog::CheckboxChecked(int theId, bool checked)
+@@ -437,6 +485,7 @@ void NewOptionsDialog::CheckboxChecked(int theId, bool checked)
  			}
  		}
  		break;
@@ -512,7 +631,7 @@ index d05d22b..8bff85c 100644
  }
  
 diff --git a/src/Lawn/Widget/NewOptionsDialog.h b/src/Lawn/Widget/NewOptionsDialog.h
-index a700d8a..0793239 100644
+index a700d8a..f7cf199 100644
 --- a/src/Lawn/Widget/NewOptionsDialog.h
 +++ b/src/Lawn/Widget/NewOptionsDialog.h
 @@ -53,6 +53,9 @@ protected:
@@ -525,9 +644,14 @@ index a700d8a..0793239 100644
  	};
  
  public:
-@@ -64,7 +67,11 @@ public:
- 	std::unique_ptr<Sexy::Checkbox>      mAutoCollectSunCheckbox;
- 	std::unique_ptr<Sexy::Checkbox>      mAutoCollectMoneyCheckbox;
+@@ -61,10 +64,14 @@ public:
+ 	std::unique_ptr<Sexy::Slider>		mSfxVolumeSlider;
+ 	std::unique_ptr<Sexy::Checkbox>		mFullscreenCheckbox;
+ 	std::unique_ptr<Sexy::Checkbox>		mHardwareAccelerationCheckbox;
+-	std::unique_ptr<Sexy::Checkbox>      mAutoCollectSunCheckbox;
+-	std::unique_ptr<Sexy::Checkbox>      mAutoCollectMoneyCheckbox;
++		std::unique_ptr<Sexy::Checkbox>      mAutoCollectSunCheckbox;
++
  	std::unique_ptr<Sexy::Checkbox>      mShowHealthCheckbox;
 -	std::unique_ptr<LawnStoneButton>    mGameSpeedButton;
 +	std::unique_ptr<Sexy::Checkbox>      mShowChomperDigestCheckbox;
@@ -636,7 +760,7 @@ index 7f2563d..9ee1451 100644
  }
  
 diff --git a/src/LawnApp.h b/src/LawnApp.h
-index 1008f53..d8d31f8 100644
+index 1008f53..21e92d9 100644
 --- a/src/LawnApp.h
 +++ b/src/LawnApp.h
 @@ -142,6 +142,9 @@ public:
@@ -649,9 +773,18 @@ index 1008f53..d8d31f8 100644
  	int                             mGameSpeedHalfUnits = 2;
  	int                             mGameSpeedRemainder = 0;
  
-@@ -158,6 +161,9 @@ public:
+@@ -156,8 +159,17 @@ public:
+ 	void							WriteToRegistry() override;
+ 	void							ReadFromRegistry() override;
  	void                            SetAutoCollectSun(bool theEnabled);
- 	void                            SetAutoCollectMoney(bool theEnabled);
+-	void                            SetAutoCollectMoney(bool theEnabled);
++		void                            SetAutoCollectMoney(bool theEnabled);
++		void                            SetAutoCollect(bool theEnabled)
++		{
++			SetAutoCollectSun(theEnabled);
++			SetAutoCollectMoney(theEnabled);
++		}
++
  	void                            SetShowHealth(bool theEnabled);
 +	void                            SetShowChomperDigest(bool theEnabled);
 +	void                            SetShowMagnetRecover(bool theEnabled);
@@ -952,6 +1085,62 @@ index 30d1611..c8ebcf8 100644
  	void					DeferOverlay(Widget* theWidget, int thePriority);
  	void					FlushDeferredOverlayWidgets(int theMaxPriority);
  
+diff --git a/tests/audit-gameplay-r9.py b/tests/audit-gameplay-r9.py
+index 6e1240b..1466b70 100644
+--- a/tests/audit-gameplay-r9.py
++++ b/tests/audit-gameplay-r9.py
+@@ -109,11 +109,10 @@ struct W {int mX=0,mY=0,mWidth=100,mHeight=33;
+ struct Dialog {void Resize(int,int,int,int){}};
+ struct NewOptionsDialog:Dialog {
+     LawnApp* mApp;bool mFromGameSelector=false;
+-    W a,b,c,d,e,f,g,h,autoSun,speed,money,health;
++    W a,b,c,d,e,f,g,h,autoSun,speed,health;
+     W *mMusicVolumeSlider=&a,*mSfxVolumeSlider=&b,*mHardwareAccelerationCheckbox=&c,*mFullscreenCheckbox=&d,
+       *mAlmanacButton=&e,*mRestartButton=&f,*mBackToMainButton=&g,*mBackToGameButton=&h,
+-      *mAutoCollectSunCheckbox=&autoSun,*mGameSpeedButton=&speed,
+-      *mAutoCollectMoneyCheckbox=&money,*mShowHealthCheckbox=&health;
++      *mAutoCollectSunCheckbox=&autoSun,*mGameSpeedButton=&speed,*mShowHealthCheckbox=&health;
+     void Resize(int,int,int,int);
+ };
+ __METHODS__
+@@ -198,12 +197,10 @@ int main(int argc,char** argv){
+     NewOptionsDialog dialog;dialog.mApp=&app;
+     for(bool selector:{false,true}){
+         dialog.mFromGameSelector=selector;dialog.Resize(0,0,423,498);
+-        assert(dialog.autoSun.mY+dialog.autoSun.mHeight<=dialog.speed.mY);
+-        if(!selector)assert(dialog.speed.mY+dialog.speed.mHeight<dialog.e.mY);
+-        assert(dialog.speed.mY+dialog.speed.mHeight<dialog.h.mY);
+-        assert(dialog.speed.mY+dialog.speed.mHeight<=dialog.health.mY);
+-        assert(dialog.health.mX==dialog.autoSun.mX&&dialog.money.mX==dialog.autoSun.mX);
+-        assert(dialog.health.mY+dialog.health.mHeight<=dialog.money.mY);
++        assert(dialog.autoSun.mY==dialog.health.mY-39);
++        assert(dialog.health.mY==dialog.speed.mY);
++        assert(dialog.autoSun.mX==300 && dialog.health.mX==300);
++        assert(dialog.speed.mX+dialog.speed.mWidth==dialog.autoSun.mX+dialog.autoSun.mWidth);
+ #if defined(__IPHONEOS__)
+         assert(dialog.h.mY+dialog.h.mHeight<=580);
+ #else
+@@ -211,17 +208,17 @@ int main(int argc,char** argv){
+         assert(dialog.a.mY+dialog.a.mHeight<=dialog.b.mY);
+         assert(dialog.b.mY+dialog.b.mHeight<=dialog.autoSun.mY);
+ #endif
+-        if(!selector)assert(dialog.money.mY+dialog.money.mHeight<dialog.e.mY);
++        assert(dialog.g.mY+dialog.g.mHeight<=dialog.h.mY);
+         assert(dialog.g.mY+dialog.g.mHeight<=dialog.h.mY);
+ #if defined(__APPLE__) && !defined(__IPHONEOS__)
+-        assert(dialog.money.mY+dialog.money.mHeight<=dialog.c.mY);
++        assert(dialog.g.mY+dialog.g.mHeight<=dialog.c.mY);
+         assert(dialog.c.mX+dialog.c.mWidth<=dialog.d.mX);
+         if(!selector)assert(dialog.d.mY+dialog.d.mHeight<dialog.e.mY);
+         assert(dialog.h.mY+dialog.h.mHeight<=600);
+ #endif
+     }
+     assert(GameSpeedLabel(1)=="0.5x"&&GameSpeedLabel(2)=="1x"&&GameSpeedLabel(3)=="1.5x"&&GameSpeedLabel(4)=="2x");
+-    puts("PASS real gameplay methods: four speed ratios, pause/background/menu, level transitions, cross-board settings, sun/money types, independent toggles, manual/tutorial/pause/reward guards, disk persistence across processes, options geometry; ASan/UBSan");
++    puts("PASS real gameplay methods: four speed ratios, pause/background/menu, level transitions, cross-board settings, merged auto-collect types, manual/tutorial/pause/reward guards, disk persistence across processes, options geometry; ASan/UBSan");
+ }
+ '''.replace('__METHODS__', methods).replace('__DEFAULTS__', defaults)
+ 
 diff --git a/tests/audit-ios-input.py b/tests/audit-ios-input.py
 index 24c877f..e6a23a9 100644
 --- a/tests/audit-ios-input.py
@@ -983,3 +1172,56 @@ index 24c877f..e6a23a9 100644
 + executable=Path(directory)/'pvz-ios-input-regression'
 + subprocess.run(['xcrun','clang++','-std=c++20','-O1','-g','-fsanitize=address,undefined','-fno-omit-frame-pointer','-Wshorten-64-to-32','-Werror','-I','/opt/homebrew/include/SDL2','-I',str(r),'-I',str(r/'SexyAppFramework'),str(out),'-o',str(executable)],check=True)
 + subprocess.run([str(executable)],check=True,timeout=15)
+diff --git a/tests/level-select-runtime.cpp b/tests/level-select-runtime.cpp
+index 4a5ec7f..bb9b2a3 100644
+--- a/tests/level-select-runtime.cpp
++++ b/tests/level-select-runtime.cpp
+@@ -298,10 +298,12 @@ public:
+         auto* options = dynamic_cast<NewOptionsDialog*>(GetDialog(Dialogs::DIALOG_NEWOPTIONS));
+         assert(options && options->mAutoCollectSunCheckbox && options->mGameSpeedButton);
+         assert(options->mFullscreenCheckbox->mVisible && options->mHardwareAccelerationCheckbox->mVisible);
+-		assert(options->mAutoCollectMoneyCheckbox && options->mShowHealthCheckbox);
++			assert(options->mAutoCollectSunCheckbox && options->mShowHealthCheckbox);
++
+ 		const auto* optionsFont = dynamic_cast<Sexy::ImageFont*>(Sexy::FONT_DWARVENTODCRAFT18);
+ 		assert(optionsFont);
+-		for (char32_t c : U"显示生命自动收集金币")
++			for (char32_t c : U"显示生命自动收集")
++
+ 		{
+ 			if (!c) continue;
+ 			bool found = false;
+@@ -310,14 +312,18 @@ public:
+ 			assert(found);
+ 		}
+         assert(options->mY >= 0 && options->mY + options->mHeight <= 600);
+-		for (const auto& entry : {std::pair{options->mAutoCollectMoneyCheckbox.get(), "AutoCollectMoney"},
+-			std::pair{options->mShowHealthCheckbox.get(), "ShowHealth"}})
++			for (const auto& entry : {std::pair{options->mAutoCollectSunCheckbox.get(), "AutoCollectSun"},
++				std::pair{options->mShowHealthCheckbox.get(), "ShowHealth"}})
++
+ 		{
+ 			entry.first->SetChecked(true, true);
+ 			bool saved = false;
+-			assert(RegistryReadBoolean(entry.second, &saved) && saved);
+-			entry.first->SetChecked(false, true);
+-			assert(RegistryReadBoolean(entry.second, &saved) && !saved);
++				assert(RegistryReadBoolean(entry.second, &saved) && saved);
++				assert(mAutoCollectSun && mAutoCollectMoney);
++				entry.first->SetChecked(false, true);
++				assert(RegistryReadBoolean(entry.second, &saved) && !saved);
++				assert(!mAutoCollectSun && !mAutoCollectMoney);
++
+ 		}
+         Snapshot("mac-options.png");
+         options->mAutoCollectSunCheckbox->SetChecked(!autoSun, true);
+@@ -340,7 +346,8 @@ public:
+         assert(GetDialog(Dialogs::DIALOG_QUIT));
+         LawnApp::ButtonDepress(Dialogs::DIALOG_QUIT + 2000);
+         assert(mCloseRequest.load());
+-        std::puts("PASS real Mac menu: gameplay controls present alongside display settings, auto-sun change and four speed clicks saved, original quit confirmation requests graceful shutdown");
++			std::puts("PASS real Mac menu: gameplay controls present alongside display settings, merged auto-collect and four speed clicks saved, original quit confirmation requests graceful shutdown");
++
+ #endif
+         mShutdown = true;
+     }
