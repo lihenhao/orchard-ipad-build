@@ -63,7 +63,7 @@ index 0000000..80fe545
 ++    }
 + }
 diff --git a/src/Lawn/Board.cpp b/src/Lawn/Board.cpp
-index 582eab5..950fac7 100644
+index 582eab5..37d9775 100644
 --- a/src/Lawn/Board.cpp
 +++ b/src/Lawn/Board.cpp
 @@ -67,8 +67,24 @@ constexpr const int SUN_COUNTDOWN_RANGE = 275;
@@ -237,37 +237,10 @@ index 582eab5..950fac7 100644
  		}
  	}
  
-@@ -7454,6 +7531,34 @@ void Board::DrawUITop(Graphics* g)
+@@ -7454,6 +7531,7 @@ void Board::DrawUITop(Graphics* g)
  		mAdvice->Draw(g);
  	}
  
-+#if defined(__IPHONEOS__)
-+	if (mApp->mDragGridHints && IsPlantInCursor() && gIOSSeedDragState.mBoard == this &&
-+		gIOSSeedDragState.mArmed && gIOSSeedDragState.mMoved &&
-+		mApp->mWidgetManager->mPointerCancelEpoch == gIOSSeedDragState.mCancelEpoch &&
-+		mApp->mWidgetManager->mActualDownButtons != 0 && !mPaused &&
-+		mApp->mGameScene == GameScenes::SCENE_PLAYING)
-+	{
-+		const SeedType aSeedType = GetSeedTypeInCursor();
-+		const int aMouseX = mApp->mWidgetManager->mLastMouseX - mX;
-+		const int aMouseY = mApp->mWidgetManager->mLastMouseY - mY;
-+		const bool aMouseOnLawn = aMouseX >= LAWN_XMIN && aMouseX < BOARD_WIDTH &&
-+			aMouseY >= LAWN_YMIN && aMouseY < BOARD_HEIGHT;
-+		const int aGridX = PlantingPixelToGridX(aMouseX, aMouseY, aSeedType);
-+		const int aGridY = PlantingPixelToGridY(aMouseX, aMouseY, aSeedType);
-+		if (aMouseOnLawn && aGridX >= 0 && aGridX < MAX_GRID_SIZE_X && aGridY >= 0 && aGridY < MAX_GRID_SIZE_Y &&
-+			CanPlantAt(aGridX, aGridY, aSeedType) == PlantingReason::PLANTING_OK)
-+		{
-+			const int aCellX = GridToPixelX(aGridX, aGridY);
-+			const int aCellY = GridToPixelY(aGridX, aGridY);
-+			g->SetColor(Color(244, 250, 255, 74));
-+			g->FillRect(aCellX, LAWN_YMIN, 5, BOARD_HEIGHT - LAWN_YMIN);
-+			g->FillRect(LAWN_XMIN, aCellY + 5, BOARD_WIDTH - LAWN_XMIN, 5);
-+			g->SetColor(Color(230, 244, 255, 125));
-+			g->DrawRect(aCellX + 3, aCellY + 3, 74, 79);
-+		}
-+	}
-+#endif
 +
  	if (mTimeStopCounter == 0 && mCursorObject->BeginDraw(g))
  	{
@@ -396,91 +369,106 @@ index 4513ff1..bfabe72 100644
  
  bool SeedPacket::CanPickUp()
 diff --git a/src/Lawn/Widget/NewOptionsDialog.cpp b/src/Lawn/Widget/NewOptionsDialog.cpp
-index d05d22b..20a6795 100644
+index d05d22b..8bff85c 100644
 --- a/src/Lawn/Widget/NewOptionsDialog.cpp
 +++ b/src/Lawn/Widget/NewOptionsDialog.cpp
-@@ -130,6 +130,18 @@ NewOptionsDialog::NewOptionsDialog(LawnApp* theApp, bool theFromGameSelector) :
+@@ -130,6 +130,17 @@ NewOptionsDialog::NewOptionsDialog(LawnApp* theApp, bool theFromGameSelector) :
  	mGameSpeedButton->mHasAlpha = true;
  	mGameSpeedButton->mHasTransparencies = true;
  #endif
 +#if defined(__IPHONEOS__)
-+	mShowChomperDigestCheckbox = MakeNewCheckbox(NewOptionsDialog_ShowChomperDigest, this, theApp->mShowChomperDigest);
-+	mShowMagnetRecoverCheckbox = MakeNewCheckbox(NewOptionsDialog_ShowMagnetRecover, this, theApp->mShowMagnetRecover);
-+	mKernelPultAlwaysButterCheckbox = MakeNewCheckbox(NewOptionsDialog_KernelPultAlwaysButter, this, theApp->mKernelPultAlwaysButter);
-+	mDragGridHintsCheckbox = MakeNewCheckbox(NewOptionsDialog_DragGridHints, this, theApp->mDragGridHints);
++		mShowChomperDigestCheckbox = MakeNewCheckbox(NewOptionsDialog_ShowChomperDigest, this, theApp->mShowChomperDigest);
++		mShowMagnetRecoverCheckbox = MakeNewCheckbox(NewOptionsDialog_ShowMagnetRecover, this, theApp->mShowMagnetRecover);
++		mKernelPultAlwaysButterCheckbox = MakeNewCheckbox(NewOptionsDialog_KernelPultAlwaysButter, this, theApp->mKernelPultAlwaysButter);
 +		mShowChomperDigestCheckbox->mMouseInsets = Insets(-120, 0, 0, 0);
 +		mShowMagnetRecoverCheckbox->mMouseInsets = Insets(-120, 0, 0, 0);
 +		mKernelPultAlwaysButterCheckbox->mMouseInsets = Insets(-120, 0, 0, 0);
-+		mDragGridHintsCheckbox->mMouseInsets = Insets(-120, 0, 0, 0);
 +#endif
++
 +
 +
  
  	if (mFromGameSelector)
  	{
-@@ -197,6 +209,12 @@ void NewOptionsDialog::AddedToManager(Sexy::WidgetManager* theWidgetManager)
+@@ -197,6 +208,12 @@ void NewOptionsDialog::AddedToManager(Sexy::WidgetManager* theWidgetManager)
  		AddWidget(mShowHealthCheckbox.get());
  	if (mGameSpeedButton)
  		AddWidget(mGameSpeedButton.get());
 +#if defined(__IPHONEOS__)
-+	AddWidget(mShowChomperDigestCheckbox.get());
-+	AddWidget(mShowMagnetRecoverCheckbox.get());
-+	AddWidget(mKernelPultAlwaysButterCheckbox.get());
-+	AddWidget(mDragGridHintsCheckbox.get());
++		AddWidget(mShowChomperDigestCheckbox.get());
++		AddWidget(mShowMagnetRecoverCheckbox.get());
++		AddWidget(mKernelPultAlwaysButterCheckbox.get());
 +#endif
++
  }
  
  void NewOptionsDialog::RemovedFromManager(Sexy::WidgetManager* theWidgetManager)
-@@ -218,6 +236,12 @@ void NewOptionsDialog::RemovedFromManager(Sexy::WidgetManager* theWidgetManager)
+@@ -218,6 +235,12 @@ void NewOptionsDialog::RemovedFromManager(Sexy::WidgetManager* theWidgetManager)
  		RemoveWidget(mShowHealthCheckbox.get());
  	if (mGameSpeedButton)
  		RemoveWidget(mGameSpeedButton.get());
 +#if defined(__IPHONEOS__)
-+	RemoveWidget(mShowChomperDigestCheckbox.get());
-+	RemoveWidget(mShowMagnetRecoverCheckbox.get());
-+	RemoveWidget(mKernelPultAlwaysButterCheckbox.get());
-+	RemoveWidget(mDragGridHintsCheckbox.get());
++		RemoveWidget(mShowChomperDigestCheckbox.get());
++		RemoveWidget(mShowMagnetRecoverCheckbox.get());
++		RemoveWidget(mKernelPultAlwaysButterCheckbox.get());
 +#endif
++
  }
  
  void NewOptionsDialog::Resize(int theX, int theY, int theWidth, int theHeight)
-@@ -267,6 +291,11 @@ void NewOptionsDialog::Resize(int theX, int theY, int theWidth, int theHeight)
- 		mGameSpeedButton->Resize(251, 210 + (mFromGameSelector ? 20 : 0), 83, 30);
- 		mShowHealthCheckbox->Resize(283, 247 + (mFromGameSelector ? 15 : 0), 42, 39);
- 		mAutoCollectMoneyCheckbox->Resize(283, 287 + (mFromGameSelector ? 15 : 0), 42, 39);
+@@ -262,11 +285,16 @@ void NewOptionsDialog::Resize(int theX, int theY, int theWidth, int theHeight)
+ #elif defined(__IPHONEOS__)
+ 	if (mAutoCollectSunCheckbox)
+ 	{
+-		// Keep the hit regions disjoint from each other and the almanac row.
+-		mAutoCollectSunCheckbox->Resize(283, 170 + (mFromGameSelector ? 15 : 0), 42, 39);
+-		mGameSpeedButton->Resize(251, 210 + (mFromGameSelector ? 20 : 0), 83, 30);
+-		mShowHealthCheckbox->Resize(283, 247 + (mFromGameSelector ? 15 : 0), 42, 39);
+-		mAutoCollectMoneyCheckbox->Resize(283, 287 + (mFromGameSelector ? 15 : 0), 42, 39);
++		// Long labels stay on the wider upper rows; short labels use the narrow lower rows.
++		mAutoCollectMoneyCheckbox->Resize(300, 170 + (mFromGameSelector ? 15 : 0), 42, 39);
++		mAutoCollectSunCheckbox->Resize(300, 209 + (mFromGameSelector ? 15 : 0), 42, 39);
++		mShowHealthCheckbox->Resize(300, 248 + (mFromGameSelector ? 15 : 0), 42, 39);
++		mGameSpeedButton->Resize(294, 287 + (mFromGameSelector ? 20 : 0), 83, 30);
 +		const int aLeftOffset = mFromGameSelector ? 15 : 0;
-+		mShowChomperDigestCheckbox->Resize(124, 170 + aLeftOffset, 42, 39);
-+		mShowMagnetRecoverCheckbox->Resize(124, 209 + aLeftOffset, 42, 39);
-+		mKernelPultAlwaysButterCheckbox->Resize(124, 248 + aLeftOffset, 42, 39);
-+		mDragGridHintsCheckbox->Resize(124, 287 + aLeftOffset, 42, 39);
++		mShowChomperDigestCheckbox->Resize(132, 170 + aLeftOffset, 42, 39);
++		mShowMagnetRecoverCheckbox->Resize(132, 209 + aLeftOffset, 42, 39);
++		mKernelPultAlwaysButterCheckbox->Resize(132, 248 + aLeftOffset, 42, 39);
++
  		constexpr int aExtraRowsHeight = 82;
  		mAlmanacButton->mY += aExtraRowsHeight;
  		mRestartButton->mY += aExtraRowsHeight;
-@@ -339,9 +368,16 @@ void NewOptionsDialog::Draw(Sexy::Graphics* g)
- 	PvzpDrawString(g, mApp->GetString("OPTIONS_GAME_SPEED", aChinese ? "游戏速度" : "Game speed"), std::min(aCheckboxLabelsX, 240), 229 + aFullScreenOffset, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
- 	const int aHealthBaseline = 274 + (mFromGameSelector ? 15 : 0);
- 	// The original Chinese bitmap font contains no glyph for 血.
+@@ -335,13 +363,18 @@ void NewOptionsDialog::Draw(Sexy::Graphics* g)
+ 	PvzpDrawString(g, mApp->GetString("OPTIONS_SOUNDFX", "Sound FX"), aSliderLabelsX, 167 + aSfxOffset, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
+ #if defined(__IPHONEOS__)
+ 	const bool aChinese = mApp->GetString("LOCALE", "").starts_with("Chinese");
+-	PvzpDrawString(g, mApp->GetString("OPTIONS_AUTO_COLLECT_SUN", aChinese ? "自动收集阳光" : "Collect sun"), aCheckboxLabelsX, 197 + a3DAccelOffset, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
+-	PvzpDrawString(g, mApp->GetString("OPTIONS_GAME_SPEED", aChinese ? "游戏速度" : "Game speed"), std::min(aCheckboxLabelsX, 240), 229 + aFullScreenOffset, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
+-	const int aHealthBaseline = 274 + (mFromGameSelector ? 15 : 0);
+-	// The original Chinese bitmap font contains no glyph for 血.
 -	PvzpDrawString(g, mApp->GetString("OPTIONS_SHOW_HEALTH", aChinese ? "显示生命" : "Show health"), aCheckboxLabelsX, aHealthBaseline, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
 -	PvzpDrawString(g, mApp->GetString("OPTIONS_AUTO_COLLECT_MONEY", aChinese ? "自动收集金币" : "Collect coins"), aCheckboxLabelsX, aHealthBaseline + 40, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
 -#else
-+		PvzpDrawString(g, mApp->GetString("OPTIONS_SHOW_HEALTH", aChinese ? "显示生命" : "Show health"), aCheckboxLabelsX, aHealthBaseline, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
-+		PvzpDrawString(g, mApp->GetString("OPTIONS_AUTO_COLLECT_MONEY", aChinese ? "自动收集金币" : "Collect coins"), aCheckboxLabelsX, aHealthBaseline + 40, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
-+		const int aLeftLabelsX = 115;
++		PvzpDrawString(g, mApp->GetString("OPTIONS_AUTO_COLLECT_MONEY", aChinese ? "自动收集金币" : "Collect coins"), 291, mAutoCollectMoneyCheckbox->mY + 22, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
++		PvzpDrawString(g, mApp->GetString("OPTIONS_AUTO_COLLECT_SUN", aChinese ? "自动收集阳光" : "Collect sun"), 291, mAutoCollectSunCheckbox->mY + 22, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
++		PvzpDrawString(g, mApp->GetString("OPTIONS_SHOW_HEALTH", aChinese ? "显示生命" : "Show health"), 291, mShowHealthCheckbox->mY + 22, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
++		PvzpDrawString(g, mApp->GetString("OPTIONS_GAME_SPEED", aChinese ? "游戏速度" : "Game speed"), 285, mGameSpeedButton->mY + 19, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
++
++
++		const int aLeftLabelsX = 126;
 +		PvzpDrawString(g, mApp->GetString("OPTIONS_CHOMPER_DIGEST", aChinese ? "大嘴花消化" : "Digest"), aLeftLabelsX, mShowChomperDigestCheckbox->mY + 27, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
 +		PvzpDrawString(g, mApp->GetString("OPTIONS_MAGNET_RECOVER", aChinese ? "磁力菇恢复" : "Magnet"), aLeftLabelsX, mShowMagnetRecoverCheckbox->mY + 27, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
 +		PvzpDrawString(g, mApp->GetString("OPTIONS_KERNELPULT_BUTTER", aChinese ? "只扔黄油" : "Butter only"), aLeftLabelsX, mKernelPultAlwaysButterCheckbox->mY + 27, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
-+		PvzpDrawString(g, mApp->GetString("OPTIONS_DRAG_GUIDE", aChinese ? "拖动提示" : "Drag guide"), aLeftLabelsX, mDragGridHintsCheckbox->mY + 27, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
-+
 +
 +	#else
  	PvzpDrawString(g, mApp->GetString("OPTIONS_3D_ACCELERATION", "3D Acceleration"), aCheckboxLabelsX, 197 + a3DAccelOffset, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
  	PvzpDrawString(g, mApp->GetString("OPTIONS_FULL_SCREEN", "Full Screen"), aCheckboxLabelsX, 229 + aFullScreenOffset, FONT_DWARVENTODCRAFT18, aTextColor, DrawStringJustification::DS_ALIGN_RIGHT);
  #endif
-@@ -383,7 +419,28 @@ void NewOptionsDialog::CheckboxChecked(int theId, bool checked)
+@@ -383,7 +416,26 @@ void NewOptionsDialog::CheckboxChecked(int theId, bool checked)
  	case NewOptionsDialog_ShowHealth:
  		mApp->SetShowHealth(checked);
  		break;
-+#if defined(__IPHONEOS__)
++	#if defined(__IPHONEOS__)
 +	case NewOptionsDialog_ShowChomperDigest:
 +		mApp->SetShowChomperDigest(checked);
 +		break;
@@ -490,11 +478,9 @@ index d05d22b..20a6795 100644
 +	case NewOptionsDialog_KernelPultAlwaysButter:
 +		mApp->SetKernelPultAlwaysButter(checked);
 +		break;
-+	case NewOptionsDialog_DragGridHints:
-+		mApp->SetDragGridHints(checked);
-+		break;
-+#endif
++	#endif
  
++
 +#if defined(__IPHONEOS__)
 +	case NewOptionsDialog::NewOptionsDialog_Fullscreen:
 +		mFullscreenCheckbox->SetChecked(true, false);
@@ -505,7 +491,7 @@ index d05d22b..20a6795 100644
  	case NewOptionsDialog::NewOptionsDialog_Fullscreen:
  		if (!checked && mApp->mForceFullscreen)
  		{
-@@ -398,11 +455,9 @@ void NewOptionsDialog::CheckboxChecked(int theId, bool checked)
+@@ -398,11 +450,9 @@ void NewOptionsDialog::CheckboxChecked(int theId, bool checked)
  				"[DIALOG_BUTTON_OK]",
  				Dialog::BUTTONS_FOOTER
  			);
@@ -517,7 +503,7 @@ index d05d22b..20a6795 100644
  	case NewOptionsDialog::NewOptionsDialog_HardwareAcceleration:
  		if (checked)
  		{
-@@ -437,6 +492,7 @@ void NewOptionsDialog::CheckboxChecked(int theId, bool checked)
+@@ -437,6 +487,7 @@ void NewOptionsDialog::CheckboxChecked(int theId, bool checked)
  			}
  		}
  		break;
@@ -526,38 +512,37 @@ index d05d22b..20a6795 100644
  }
  
 diff --git a/src/Lawn/Widget/NewOptionsDialog.h b/src/Lawn/Widget/NewOptionsDialog.h
-index a700d8a..fe5a371 100644
+index a700d8a..0793239 100644
 --- a/src/Lawn/Widget/NewOptionsDialog.h
 +++ b/src/Lawn/Widget/NewOptionsDialog.h
-@@ -53,6 +53,10 @@ protected:
+@@ -53,6 +53,9 @@ protected:
  		NewOptionsDialog_GameSpeed,
  		NewOptionsDialog_AutoCollectMoney,
  		NewOptionsDialog_ShowHealth,
 +		NewOptionsDialog_ShowChomperDigest,
 +		NewOptionsDialog_ShowMagnetRecover,
 +		NewOptionsDialog_KernelPultAlwaysButter,
-+		NewOptionsDialog_DragGridHints,
  	};
  
  public:
-@@ -64,7 +68,11 @@ public:
+@@ -64,7 +67,11 @@ public:
  	std::unique_ptr<Sexy::Checkbox>      mAutoCollectSunCheckbox;
  	std::unique_ptr<Sexy::Checkbox>      mAutoCollectMoneyCheckbox;
  	std::unique_ptr<Sexy::Checkbox>      mShowHealthCheckbox;
 -	std::unique_ptr<LawnStoneButton>    mGameSpeedButton;
 +	std::unique_ptr<Sexy::Checkbox>      mShowChomperDigestCheckbox;
 +	std::unique_ptr<Sexy::Checkbox>      mShowMagnetRecoverCheckbox;
-+	std::unique_ptr<Sexy::Checkbox>      mKernelPultAlwaysButterCheckbox;
-+	std::unique_ptr<Sexy::Checkbox>      mDragGridHintsCheckbox;
++		std::unique_ptr<Sexy::Checkbox>      mKernelPultAlwaysButterCheckbox;
++
 +	std::unique_ptr<LawnStoneButton>     mGameSpeedButton;
  	std::unique_ptr<LawnStoneButton>	mAlmanacButton;
  	std::unique_ptr<LawnStoneButton>	mBackToMainButton;
  	std::unique_ptr<LawnStoneButton>	mRestartButton;
 diff --git a/src/LawnApp.cpp b/src/LawnApp.cpp
-index 7f2563d..4a70882 100644
+index 7f2563d..9ee1451 100644
 --- a/src/LawnApp.cpp
 +++ b/src/LawnApp.cpp
-@@ -322,12 +322,19 @@ void LawnApp::WriteToRegistry()
+@@ -322,12 +322,18 @@ void LawnApp::WriteToRegistry()
  	RegistryWriteBoolean("AutoCollectMoney", mAutoCollectMoney);
  	RegistryWriteBoolean("ShowHealth", mShowHealth);
  	RegistryWriteInteger("GameSpeedHalfUnits", mGameSpeedHalfUnits);
@@ -565,7 +550,6 @@ index 7f2563d..4a70882 100644
 +	RegistryWriteBoolean("ShowChomperDigest", mShowChomperDigest);
 +	RegistryWriteBoolean("ShowMagnetRecover", mShowMagnetRecover);
 +	RegistryWriteBoolean("KernelPultAlwaysButter", mKernelPultAlwaysButter);
-+	RegistryWriteBoolean("DragGridHints", mDragGridHints);
 +#endif
  	if (mPlayerInfo)
  	{
@@ -577,7 +561,7 @@ index 7f2563d..4a70882 100644
  	SexyAppBase::WriteToRegistry();
  }
  
-@@ -340,6 +347,12 @@ void LawnApp::ReadFromRegistry()
+@@ -340,6 +346,11 @@ void LawnApp::ReadFromRegistry()
  	int aHalfUnits = 2;
  	if (RegistryReadInteger("GameSpeedHalfUnits", &aHalfUnits))
  		mGameSpeedHalfUnits = std::clamp(aHalfUnits, 1, 4);
@@ -585,12 +569,11 @@ index 7f2563d..4a70882 100644
 +	RegistryReadBoolean("ShowChomperDigest", &mShowChomperDigest);
 +	RegistryReadBoolean("ShowMagnetRecover", &mShowMagnetRecover);
 +	RegistryReadBoolean("KernelPultAlwaysButter", &mKernelPultAlwaysButter);
-+	RegistryReadBoolean("DragGridHints", &mDragGridHints);
 +#endif
  	mGameSpeedRemainder = 0;
  }
  
-@@ -361,6 +374,38 @@ void LawnApp::SetShowHealth(bool theEnabled)
+@@ -361,6 +372,30 @@ void LawnApp::SetShowHealth(bool theEnabled)
  	RegistryWriteBoolean("ShowHealth", mShowHealth);
  }
  
@@ -618,18 +601,10 @@ index 7f2563d..4a70882 100644
 +#endif
 +}
 +
-+void LawnApp::SetDragGridHints(bool theEnabled)
-+{
-+	mDragGridHints = theEnabled;
-+#if defined(__IPHONEOS__)
-+	RegistryWriteBoolean("DragGridHints", mDragGridHints);
-+#endif
-+}
-+
  void LawnApp::SetGameSpeedHalfUnits(int theHalfUnits)
  {
  	mGameSpeedHalfUnits = std::clamp(theHalfUnits, 1, 4);
-@@ -1219,6 +1264,11 @@ bool LawnApp::KillNewOptionsDialog()
+@@ -1219,6 +1254,11 @@ bool LawnApp::KillNewOptionsDialog()
  	if (aNewOptionsDialog == nullptr)
  		return false;
  
@@ -641,7 +616,7 @@ index 7f2563d..4a70882 100644
  	bool wantWindowed = !aNewOptionsDialog->mFullscreenCheckbox->IsChecked();
  	bool want3D = aNewOptionsDialog->mHardwareAccelerationCheckbox->IsChecked();
  	SwitchScreenMode(wantWindowed, want3D, false);
-@@ -1226,6 +1276,7 @@ bool LawnApp::KillNewOptionsDialog()
+@@ -1226,6 +1266,7 @@ bool LawnApp::KillNewOptionsDialog()
  	KillDialog(Dialogs::DIALOG_NEWOPTIONS);
  	ClearUpdateBacklog();
  	return true;
@@ -649,7 +624,7 @@ index 7f2563d..4a70882 100644
  }
  
  bool LawnApp::KillAlmanacDialog()
-@@ -3418,7 +3469,9 @@ void LawnApp::SwitchScreenMode(bool wantWindowed, bool is3d, bool force)
+@@ -3418,7 +3459,9 @@ void LawnApp::SwitchScreenMode(bool wantWindowed, bool is3d, bool force)
  	NewOptionsDialog* aNewOptionsDialog = (NewOptionsDialog*)GetDialog(Dialogs::DIALOG_NEWOPTIONS);
  	if (aNewOptionsDialog)
  	{
@@ -661,28 +636,26 @@ index 7f2563d..4a70882 100644
  }
  
 diff --git a/src/LawnApp.h b/src/LawnApp.h
-index 1008f53..98cc625 100644
+index 1008f53..d8d31f8 100644
 --- a/src/LawnApp.h
 +++ b/src/LawnApp.h
-@@ -142,6 +142,10 @@ public:
+@@ -142,6 +142,9 @@ public:
  	bool                            mAutoCollectSun = false;
  	bool                            mAutoCollectMoney = false;
  	bool                            mShowHealth = false;
 +	bool                            mShowChomperDigest = true;
 +	bool                            mShowMagnetRecover = true;
 +	bool                            mKernelPultAlwaysButter = false;
-+	bool                            mDragGridHints = true;
  	int                             mGameSpeedHalfUnits = 2;
  	int                             mGameSpeedRemainder = 0;
  
-@@ -158,6 +162,10 @@ public:
+@@ -158,6 +161,9 @@ public:
  	void                            SetAutoCollectSun(bool theEnabled);
  	void                            SetAutoCollectMoney(bool theEnabled);
  	void                            SetShowHealth(bool theEnabled);
 +	void                            SetShowChomperDigest(bool theEnabled);
 +	void                            SetShowMagnetRecover(bool theEnabled);
 +	void                            SetKernelPultAlwaysButter(bool theEnabled);
-+	void                            SetDragGridHints(bool theEnabled);
  	void                            SetGameSpeedHalfUnits(int theHalfUnits);
  	int GetAdventureStars(int theLevel);
  	bool HasAdventureDefenseBadge(int theLevel);
