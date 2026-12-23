@@ -809,8 +809,58 @@ index 1008f53..21e92d9 100644
  	void                            SetGameSpeedHalfUnits(int theHalfUnits);
  	int GetAdventureStars(int theLevel);
  	bool HasAdventureDefenseBadge(int theLevel);
+diff --git a/src/PvzpLib/PvzpCommon.cpp b/src/PvzpLib/PvzpCommon.cpp
+index c70ccb8..acd1164 100644
+--- a/src/PvzpLib/PvzpCommon.cpp
++++ b/src/PvzpLib/PvzpCommon.cpp
+@@ -669,6 +669,17 @@ void PvzpSandImageIfNeeded(Image* theImage)
+ 
+ void PvzpBltMatrix(Graphics* g, Image* theImage, const SexyMatrix3& theTransform, const Rect& theClipRect, const Color& theColor, int theDrawMode, const Rect& theSrcRect)
+ {
++	// If a 2x sidecar is attached, sample from it and double the source
++	// rectangle; the transform still maps logical coordinates, so the
++	// destination size and placement stay unchanged.
++	Image* aDrawImage = theImage;
++	Rect aSrcRect = theSrcRect;
++	if (theImage->mHiDpiImage != nullptr)
++	{
++		aDrawImage = theImage->mHiDpiImage;
++		aSrcRect = Rect(theSrcRect.mX * 2, theSrcRect.mY * 2, theSrcRect.mWidth * 2, theSrcRect.mHeight * 2);
++	}
++
+ 	float aOffsetX = 0.0f;
+ 	float aOffsetY = 0.0f;
+ 	if (gSexyAppBase->Is3DAccelerated())
+@@ -682,21 +693,23 @@ void PvzpBltMatrix(Graphics* g, Image* theImage, const SexyMatrix3& theTransform
+ 	}
+ 
+ 	PvzpSandImageIfNeeded(theImage);
++	if (aDrawImage != theImage)
++		PvzpSandImageIfNeeded(aDrawImage);
+ 
+ 	if (theClipRect.mX != 0 || theClipRect.mY != 0 || theClipRect.mWidth != BOARD_WIDTH || theClipRect.mHeight != BOARD_HEIGHT)
+ 	{
+-		g->mDestImage->BltMatrix(theImage, aOffsetX, aOffsetY, theTransform, theClipRect, theColor, theDrawMode, theSrcRect, g->mLinearBlend);
++		g->mDestImage->BltMatrix(aDrawImage, aOffsetX, aOffsetY, theTransform, theClipRect, theColor, theDrawMode, aSrcRect, g->mLinearBlend);
+ 	}
+ 	else if (GLImage::Check3D(g->mDestImage))
+ 	{
+-		theImage->mDrawn = true;
++		aDrawImage->mDrawn = true;
+ 		GLInterface* aInterface = ((GLImage*)g->mDestImage)->mGLInterface;
+-		aInterface->BltTransformed(theImage, nullptr, theColor, theDrawMode, theSrcRect, theTransform, g->mLinearBlend, aOffsetX, aOffsetY, true);
++		aInterface->BltTransformed(aDrawImage, nullptr, theColor, theDrawMode, aSrcRect, theTransform, g->mLinearBlend, aOffsetX, aOffsetY, true);
+ 	}
+ 	else
+ 	{
+ 		Rect aBufFixClipRect(0, 0, BOARD_WIDTH + 1, BOARD_HEIGHT + 1);
+-		g->mDestImage->BltMatrix(theImage, aOffsetX, aOffsetY, theTransform, aBufFixClipRect, theColor, theDrawMode, theSrcRect, g->mLinearBlend);
++		g->mDestImage->BltMatrix(aDrawImage, aOffsetX, aOffsetY, theTransform, aBufFixClipRect, theColor, theDrawMode, aSrcRect, g->mLinearBlend);
+ 	}
+ 
+ 	gPvzpTriangleDrawAdditive = false;
 diff --git a/src/SexyAppFramework/graphics/Graphics.cpp b/src/SexyAppFramework/graphics/Graphics.cpp
-index 61919b0..8ceaad9 100644
+index 61919b0..118d759 100644
 --- a/src/SexyAppFramework/graphics/Graphics.cpp
 +++ b/src/SexyAppFramework/graphics/Graphics.cpp
 @@ -664,6 +664,8 @@ void Graphics::DrawString(std::string_view theString, int theX, int theY)
@@ -822,7 +872,7 @@ index 61919b0..8ceaad9 100644
  	if (mScaleX!=1 || mScaleY!=1)
  	{
  		DrawImage(theImage,theX,theY,Rect(0,0,theImage->mWidth,theImage->mHeight));
-@@ -677,7 +679,17 @@ void Graphics::DrawImage(Sexy::Image* theImage, int theX, int theY)
+@@ -677,7 +679,20 @@ void Graphics::DrawImage(Sexy::Image* theImage, int theX, int theY)
  	Rect aSrcRect(aDestRect.mX - theX, aDestRect.mY - theY, aDestRect.mWidth, aDestRect.mHeight);
  
  	if ((aSrcRect.mWidth > 0) && (aSrcRect.mHeight > 0))
@@ -836,12 +886,15 @@ index 61919b0..8ceaad9 100644
 +				aSrcRect.mWidth * aScale, aSrcRect.mHeight * aScale);
 +			mDestImage->StretchBlt(aImage, aDestRect, aHiDpiSrcRect, mClipRect,
 +				mColorizeImages ? mColor : Color::White, mDrawMode, mFastStretch);
++			// Temporary diagnostic: red corner dot proves the 2x sidecar path
++			// actually rendered. Remove once confirmed on device.
++			mDestImage->FillRect(Rect(aDestRect.mX, aDestRect.mY, 6, 6), Color(255, 0, 0, 255), DRAWMODE_NORMAL);
 +		}
 +	}
  }
  
  void Graphics::DrawImage(Image* theImage, int theX, int theY, const Rect& theSrcRect)
-@@ -700,10 +712,21 @@ void Graphics::DrawImage(Image* theImage, int theX, int theY, const Rect& theSrc
+@@ -700,10 +715,21 @@ void Graphics::DrawImage(Image* theImage, int theX, int theY, const Rect& theSrc
  	}
  
  	Rect aDestRect = Rect(theX, theY, theSrcRect.mWidth, theSrcRect.mHeight).Intersection(mClipRect);
@@ -866,6 +919,27 @@ index 61919b0..8ceaad9 100644
  }
  
  void Graphics::DrawImageMirror(Image* theImage, int theX, int theY, bool mirror)
+@@ -787,6 +813,20 @@ void Graphics::DrawImageF(Image* theImage, float theX, float theY, const Rect& t
+ 	theX += mTransX;
+ 	theY += mTransY;
+ 
++	// With a 2x sidecar attached, sample it and keep the logical destination
++	// rectangle; StretchBlt handles the downscale to logical size.
++	Image* aImage = theImage->mHiDpiImage != nullptr ? theImage->mHiDpiImage : theImage;
++	if (aImage != theImage)
++	{
++		Rect aDestRect(static_cast<int>(floorf(theX)), static_cast<int>(floorf(theY)),
++			theSrcRect.mWidth, theSrcRect.mHeight);
++		Rect aHiDpiSrcRect(theSrcRect.mX * 2, theSrcRect.mY * 2,
++			theSrcRect.mWidth * 2, theSrcRect.mHeight * 2);
++		mDestImage->StretchBlt(aImage, aDestRect, aHiDpiSrcRect, mClipRect,
++			mColorizeImages ? mColor : Color::White, mDrawMode, mFastStretch);
++		return;
++	}
++
+ 	mDestImage->BltF(theImage, theX, theY, theSrcRect, mClipRect, mColorizeImages ? mColor : Color::White, mDrawMode);
+ }
+ 
 diff --git a/src/SexyAppFramework/graphics/Image.cpp b/src/SexyAppFramework/graphics/Image.cpp
 index 4b9295c..25b8b22 100644
 --- a/src/SexyAppFramework/graphics/Image.cpp
@@ -895,10 +969,10 @@ index 8fd2587..14c6f64 100644
  	// for image strips
  	int						mNumRows;
 diff --git a/src/SexyAppFramework/misc/ResourceManager.cpp b/src/SexyAppFramework/misc/ResourceManager.cpp
-index 54224ca..9fab8be 100644
+index 54224ca..4b001f4 100644
 --- a/src/SexyAppFramework/misc/ResourceManager.cpp
 +++ b/src/SexyAppFramework/misc/ResourceManager.cpp
-@@ -35,9 +35,24 @@
+@@ -35,9 +35,27 @@
  #include "imagelib/ImageLib.h"
  //#define SEXY_PERF_ENABLED
  #include "PerfTimer.h"
@@ -906,12 +980,15 @@ index 54224ca..9fab8be 100644
  
  using namespace Sexy;
  
-+static bool IsHiDpiOptionsImage(const ResourceManager::ImageRes* theRes)
++static bool IsHiDpiSidecarImage(const ResourceManager::ImageRes* theRes)
 +{
 +	return theRes->mId == "IMAGE_OPTIONS_CHECKBOX0" ||
 +		theRes->mId == "IMAGE_OPTIONS_CHECKBOX1" ||
 +		theRes->mId == "IMAGE_OPTIONS_BACKTOGAMEBUTTON0" ||
-+		theRes->mId == "IMAGE_OPTIONS_BACKTOGAMEBUTTON2";
++		theRes->mId == "IMAGE_OPTIONS_BACKTOGAMEBUTTON2" ||
++		theRes->mId == "IMAGE_PACKET_PLANTS" ||
++		theRes->mId == "IMAGE_SEEDS" ||
++		theRes->mId == "IMAGE_SEEDPACKET_LARGER";
 +}
 +
 +static std::string HiDpiSidecarPath(const std::string& thePath)
@@ -923,11 +1000,11 @@ index 54224ca..9fab8be 100644
  void ResourceManager::ImageRes::DeleteResource()
  {
  	mImage.Release();
-@@ -748,6 +763,20 @@ bool ResourceManager::DoLoadImage(ImageRes *theRes)
+@@ -748,6 +766,26 @@ bool ResourceManager::DoLoadImage(ImageRes *theRes)
  	if (aGLImage->mPurgeBits)
  		aGLImage->PurgeBits();
  
-+	if (IsHiDpiOptionsImage(theRes) && theRes->mRows == 1 && theRes->mCols == 1)
++	if (IsHiDpiSidecarImage(theRes))
 +	{
 +		const std::string aSidecar = GetResourcePath(HiDpiSidecarPath(theRes->mPath));
 +		if (FileExists(aSidecar) && aGLImage->mHiDpiImage == nullptr)
@@ -935,7 +1012,13 @@ index 54224ca..9fab8be 100644
 +			GLImage* aHiDpiImage = gSexyAppBase->GetImage(aSidecar, true);
 +			if (aHiDpiImage != nullptr && aHiDpiImage->mWidth == aGLImage->mWidth * 2 &&
 +				aHiDpiImage->mHeight == aGLImage->mHeight * 2)
++			{
++				// Strips keep the base image's cel grid so slicing stays aligned;
++				// the sidecar's physical pixels are exactly 2x per cell.
++				aHiDpiImage->mNumRows = theRes->mRows;
++				aHiDpiImage->mNumCols = theRes->mCols;
 +				aGLImage->mHiDpiImage = aHiDpiImage;
++			}
 +			else
 +				delete aHiDpiImage;
 +		}
